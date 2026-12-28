@@ -6,6 +6,8 @@
 import { ErrorCode, McpError } from '@modelcontextprotocol/sdk/types.js';
 import { flag } from '../utils/flag.js';
 import { NATResource } from '../resources/firewall/nat.js';
+import type { FilterRule, NatReflection } from '../resources/firewall/nat-api.js';
+import { RULES_EFFECT } from '../utils/preview.js';
 import { defineFeature } from './define.js';
 
 export default defineFeature({
@@ -57,7 +59,7 @@ export default defineFeature({
     },
     {
       name: 'nat_list_port_forwards',
-      description: 'List all port forward rules. API from OPNsense 26.1; before that read from the config backup API (legacy: true, uuid "#<n>").',
+      description: 'List all port forward rules, with logging, NAT reflection and how their traffic gets past the filter (filter_rule). API from OPNsense 26.1; before that read from the config backup API (legacy: true, uuid "#<n>").',
       inputSchema: {
         type: 'object',
         properties: {}
@@ -123,6 +125,18 @@ export default defineFeature({
       },
       writes: 'firewall',
       requires: { sshBefore: '26.1.11' },
+      preview: async ({ res, args }) => {
+        const mode = args.mode === 'advanced' ? 'manual' : args.mode as string;
+        return {
+          action: 'set the outbound NAT mode', before: { mode: await res.nat.getOutboundMode() }, after: { mode },
+          warnings: {
+            automatic: ['Manual outbound rules are not in effect in this mode'],
+            manual: ['OPNsense makes no outbound rules by itself in this mode: networks without a manual rule lose Internet access'],
+            disabled: ['No outbound NAT at all: networks with private addresses lose Internet access'],
+          }[mode] ?? [],
+          effect: RULES_EFFECT,
+        };
+      },
       handler: async ({ res, args, ctx }) => {
         if (!args || !args.mode) {
           throw new McpError(
@@ -166,6 +180,7 @@ export default defineFeature({
         required: ['interface', 'source_net', 'destination_net']
       },
       writes: 'firewall',
+      preview: async ({ args }, planned) => ({ action: 'create outbound NAT rule', before: null, after: planned[0].data?.rule ?? args, effect: RULES_EFFECT }),
       handler: async ({ res, args, ctx }) => {
         if (!args || !args.interface || !args.source_net || !args.destination_net) {
           throw new McpError(
@@ -211,6 +226,10 @@ export default defineFeature({
       },
       writes: 'firewall',
       requires: { partlySshBefore: '26.1' },
+      preview: async ({ res, args }, planned) => ({
+        action: 'delete outbound NAT rule', effect: RULES_EFFECT, after: null,
+        before: await res.nat.plannedDelete(planned, 'source_nat', String(args.description || args.uuid)),
+      }),
       handler: async ({ res, args, ctx }) => {
         if (!args || (!args.uuid && !args.description)) {
           throw new McpError(
@@ -239,15 +258,24 @@ export default defineFeature({
     },
     {
       name: 'nat_create_port_forward',
-      description: 'Create a port forward rule. API from OPNsense 26.1; before that over SSH, where a unique description is required.',
+      description: 'Create a port forward rule. From OPNsense 26.1 its traffic stays blocked until a rule passes it: set filter_rule, or create one with create_firewall_rule. API from 26.1; before that over SSH, where a unique description is required and the forward passes its own traffic.',
       inputSchema: {
         type: 'object',
         properties: {
-          interface: { type: 'string', description: 'Inbound interface (e.g., wan)' },
+          interface: { type: 'string', description: 'Inbound interface (e.g., wan), by identifier or, from 26.1, description' },
           protocol: { type: 'string', enum: ['tcp', 'udp', 'tcp/udp'], description: 'Protocol' },
+          source_net: { type: 'string', description: 'Only from this source: address, network or alias (default any)' },
+          source_not: { type: 'boolean', description: 'Invert the source match: anything that is NOT source_net (26.1)', default: false },
+          source_port: { type: 'string', description: 'Only from this source port; clients normally use a random one, so rarely right (26.1)' },
+          destination_net: { type: 'string', description: "Address the traffic is sent to: address, network or alias (default: the interface's own address)" },
+          destination_not: { type: 'boolean', description: 'Invert the destination match: anything that is NOT destination_net, e.g. to redirect DNS that goes to other servers (26.1)', default: false },
           destination_port: { type: 'string', description: 'External port(s)' },
           target: { type: 'string', description: 'Internal target IP' },
           local_port: { type: 'string', description: 'Internal port(s)' },
+          ipprotocol: { type: 'string', enum: ['inet', 'inet6', 'inet46'], description: 'Address family (default: that of the addresses given, else inet). inet6 and inet46 need 26.1' },
+          log: { type: 'boolean', description: 'Log packets that match', default: false },
+          nat_reflection: { type: 'string', enum: ['default', 'enable', 'disable'], description: "Whether inside hosts can use the forward through the outside address; default is the firewall's own setting (26.1)" },
+          filter_rule: { type: 'string', enum: ['none', 'rule', 'pass'], description: 'none (default from 26.1): make no rule. rule: OPNsense adds a matching pass rule after all other rules, so a block rule still wins. pass: matching traffic skips the firewall rules' },
           description: { type: 'string', description: 'Rule description' },
           enabled: { type: 'string', description: '1 (or true) to enable, 0 (or false) to disable', default: '1' }
         },
@@ -255,6 +283,16 @@ export default defineFeature({
       },
       writes: 'firewall',
       requires: { sshBefore: '26.1' },
+      preview: async ({ args }, planned) => {
+        const after = NATResource.plannedPortForward(planned);
+        const to = `${args.target}:${args.local_port || args.destination_port}`;
+        const warning = after && {
+          none: `No firewall rule is made: the traffic stays blocked until a rule on this interface passes ${args.protocol} to ${to}. Set filter_rule to "rule" to have OPNsense add one`,
+          rule: `OPNsense adds a rule that passes ${args.protocol} to ${to}. It comes after all other rules, so a block rule that matches still wins`,
+          pass: 'Matching traffic skips the firewall rules: no block rule applies to it',
+        }[after.filter_rule as FilterRule];
+        return { action: 'create port forward', before: null, after: after ?? args, warnings: warning ? [warning] : [], effect: RULES_EFFECT };
+      },
       handler: async ({ res, args, ctx }) => {
         if (!args || !args.interface || !args.protocol || !args.destination_port || !args.target) {
           throw new McpError(
@@ -270,8 +308,17 @@ export default defineFeature({
             destination_port: args.destination_port as string,
             target: args.target as string,
             local_port: args.local_port as string || args.destination_port as string,
+            source_net: args.source_net as string || undefined,
+            source_not: args.source_not === true,
+            source_port: args.source_port as string || undefined,
+            destination_net: args.destination_net as string || undefined,
+            destination_not: args.destination_not === true,
+            ipprotocol: args.ipprotocol as string || undefined,
+            log: args.log === true,
+            reflection: args.nat_reflection as NatReflection || undefined,
+            filter_rule: args.filter_rule as FilterRule || undefined,
             description: args.description as string,
-            enabled: flag(args.enabled, '1')
+            enabled: flag(args.enabled, '1') !== '0'
           });
 
           return {
@@ -300,6 +347,9 @@ export default defineFeature({
       },
       writes: 'firewall',
       requires: { sshBefore: '26.1' },
+      preview: async ({ res, args }, planned) => ({
+        action: 'delete port forward', effect: RULES_EFFECT, after: null, before: await res.nat.plannedDelete(planned, 'd_nat', String(args.uuid)),
+      }),
       handler: async ({ res, args, ctx }) => {
         if (!args || !args.uuid) {
           throw new McpError(
@@ -372,6 +422,7 @@ ${analysis.recommendations.length > 0 ? analysis.recommendations.map(r => `- ${r
         properties: {}
       },
       writes: 'firewall',
+      preview: async () => ({ action: 'apply the saved NAT and firewall rules', effect: RULES_EFFECT }),
       handler: async ({ res, ctx }) => {
         try {
           await res.nat.applyNATChanges();

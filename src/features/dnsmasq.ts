@@ -4,8 +4,8 @@
 // Tools: dnsmasq DHCP reservations, ranges, options and tags.
 import { DnsmasqDhcpResource, type RangeFields, type ReservationFields } from '../resources/services/dhcp/dnsmasq.js';
 import { defineFeature, given, required } from './define.js';
+import { CONFIRM } from '../utils/preview.js';
 
-const CONFIRM = { type: 'boolean', description: 'Save and apply. Without it the call only shows the change, before and after', default: false } as const;
 const SEARCH = { type: 'string', description: 'Only entries with all these words, in any field' } as const;
 const requires = { minVersion: '25.1.6' };  // dnsmasq/settings/*Range, dnsmasq/leases
 

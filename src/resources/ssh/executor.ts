@@ -12,6 +12,7 @@ import { homedir } from 'os';
 import { join, posix } from 'path';
 import { isIP } from 'net';
 import { logger } from '../../utils/logger.js';
+import { previewing, previewScope } from '../../utils/preview.js';
 import { EventEmitter } from 'events';
 import { isReadOnlyCommand, parseSimpleCommand } from './read-only-commands.js';
 import { parsePins, verifyHostKey, hostKeyAlgorithmsFor } from './host-key.js';
@@ -396,7 +397,7 @@ export class SSHExecutor extends EventEmitter {
     // Add sudo if requested (checked against the safety allowlist below too)
     const fullCommand = options?.sudo ? `sudo ${command}` : command;
 
-    if ((this.readOnly || this.dryRun) && !this.isReadOnlyCommand(fullCommand)) {
+    if ((this.readOnly || this.dryRun || previewing()) && !this.isReadOnlyCommand(fullCommand)) {
       if (this.readOnly) {
         logger.warn(`[SSH Read-Only] Blocked command: ${fullCommand}`);
         return {
@@ -409,6 +410,7 @@ export class SSHExecutor extends EventEmitter {
           timestamp: new Date().toISOString()
         };
       }
+      previewScope.getStore()?.planned.push({ method: 'SSH', path: fullCommand });
       logger.warn(`[SSH Dry Run] Would execute: ${fullCommand}`);
       return {
         success: true,
@@ -593,7 +595,8 @@ export class SSHExecutor extends EventEmitter {
       return { ...base, success: false, stdout: '', exitCode: 1,
         stderr: 'Blocked: read-only mode (OPNSENSE_READ_ONLY=true); nothing was sent.' };
     }
-    if (opts.mutating && this.dryRun) {
+    if (opts.mutating && (this.dryRun || previewing())) {
+      previewScope.getStore()?.planned.push({ method: 'SSH', path: interpreter });
       return { ...base, success: true, stdout: 'DRY RUN: script was not executed', stderr: '', exitCode: 0, dryRun: true };
     }
     this.lastActivity = Date.now();
@@ -739,7 +742,8 @@ export class SSHExecutor extends EventEmitter {
     const target = shellQuote(BACKUP_DIR + filename);
 
     // Dry run: the copy is not made, so do not report (or list) a backup.
-    if (this.dryRun && !this.readOnly) {
+    if ((this.dryRun || previewing()) && !this.readOnly) {
+      previewScope.getStore()?.planned.push({ method: 'SSH', path: 'backup_config' });
       logger.warn(`[SSH Dry Run] Would back up /conf/config.xml to /conf/backup/${filename}`);
       return {
         success: true,

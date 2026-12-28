@@ -68,6 +68,7 @@ license requires.
 - Put a rule at a sequence or right before another one; floating rules and rules on several interfaces
 - Rule categories: list, create, delete, and set them on rules by name; export the rules as CSV (26.1+)
 - Rules in the order OPNsense evaluates them, with tier (automatic, floating, group, interface) and hit counters, and a list of enabled rules nothing has matched
+- Changes to rules, NAT and stored aliases are shown first, before and after, and applied on `confirm`
 - Firewall aliases (create, update, add/remove single entries), what each holds right now, and which aliases contain an address
 - Block or allow an address right now through an external alias's live table, without changing the configuration
 - Interface groups and their members
@@ -466,7 +467,7 @@ await mcp.call('create_firewall_rule', {
   destination: '192.168.1.10',
   destinationPort: '2049',
   description: 'NFS from lab to NAS'
-});
+});   // shows the rule; add confirm: true to create it
 ```
 
 ## MCP Tools Reference

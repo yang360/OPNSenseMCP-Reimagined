@@ -4,8 +4,20 @@
 
 // Tools: Firewall aliases.
 import { ErrorCode, McpError } from '@modelcontextprotocol/sdk/types.js';
-import { FirewallAliasResource } from '../resources/firewall/alias.js';
+import { FirewallAliasResource, type FirewallAlias } from '../resources/firewall/alias.js';
 import { defineFeature, required } from './define.js';
+import { RULES_EFFECT } from '../utils/preview.js';
+
+const ALIAS_EFFECT = `Every rule that uses the alias changes with it. ${RULES_EFFECT}`;
+const SHOWN_ENTRIES = 50;
+
+/** An alias in a preview: long lists are cut, with their length. */
+function shown({ content, ...alias }: Partial<FirewallAlias> & { content: string[] }): Record<string, unknown> {
+  return {
+    ...alias, entries: content.length,
+    content: content.length > SHOWN_ENTRIES ? [...content.slice(0, SHOWN_ENTRIES), `... and ${content.length - SHOWN_ENTRIES} more`] : content,
+  };
+}
 
 export default defineFeature({
   name: 'firewall-aliases',
@@ -77,6 +89,15 @@ export default defineFeature({
       },
       writes: 'firewall',
       requires: { minVersion: '19.7' },
+      preview: async ({ res }, planned) => {
+        const { name, type, enabled, content, description } = planned[0].data.alias;
+        if (await res.aliases.get(name)) throw new Error(`There is already an alias called ${name}; use update_firewall_alias`);
+        return {
+          action: 'create firewall alias', before: null,
+          after: shown({ name, type, enabled: enabled === '1', content: content ? content.split('\n') : [], description }),
+          effect: 'No rule uses a new alias yet. ' + RULES_EFFECT,
+        };
+      },
       handler: async ({ res, args }) => {
         if (!args || !args.name || !args.type) {
           throw new McpError(ErrorCode.InvalidRequest, 'name and type are required');
@@ -119,6 +140,23 @@ export default defineFeature({
       },
       writes: 'firewall',
       requires: { minVersion: '19.7' },
+      preview: async ({ res, args }, planned) => {
+        const now = (await res.aliases.get(args.alias as string))!;
+        const { content, description, enabled } = planned[0].data.alias;
+        const next = content === undefined ? now.content : content ? content.split('\n') as string[] : [];
+        const [had, has] = [new Set(now.content), new Set(next)];
+        const { currentItems: _loaded, lastUpdated: _updated, ...stored } = now;
+        const after = { ...stored, content: next, ...(description === undefined ? {} : { description }), ...(enabled === undefined ? {} : { enabled: enabled === '1' }) };
+        return {
+          action: 'update firewall alias', before: shown(stored),
+          after: { ...shown(after), added: next.filter(e => !had.has(e)), removed: now.content.filter(e => !has.has(e)) },
+          warnings: [
+            ...(now.content.length && !next.length ? ['The alias will be empty: rules that use it match nothing'] : []),
+            ...(now.enabled && enabled === '0' ? ['A disabled alias is not loaded: rules that use it stop working as intended'] : []),
+          ],
+          effect: ALIAS_EFFECT,
+        };
+      },
       handler: async ({ res, args }) => {
         if (!args || !args.alias) {
           throw new McpError(ErrorCode.InvalidRequest, 'alias is required');
@@ -154,6 +192,10 @@ export default defineFeature({
       },
       writes: 'firewall',
       requires: { minVersion: '19.7' },
+      preview: async ({ res, args }) => ({
+        action: 'delete firewall alias', before: shown((await res.aliases.get(args.alias as string))!), after: null,
+        warnings: ['OPNsense refuses this while a rule or another alias uses it'], effect: RULES_EFFECT,
+      }),
       handler: async ({ res, args }) => {
         if (!args || !args.alias) {
           throw new McpError(ErrorCode.InvalidRequest, 'alias is required');

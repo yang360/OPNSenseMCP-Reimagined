@@ -4,8 +4,8 @@
 // Tools: Unbound host overrides.
 import { HostOverrideResource, RECORD_TYPES, type HostOverrideFields } from '../resources/services/dns/host-overrides.js';
 import { defineFeature, given, required } from './define.js';
+import { CONFIRM } from '../utils/preview.js';
 
-const CONFIRM = { type: 'boolean', description: 'Save and apply. Without it the call only shows the change, before and after', default: false } as const;
 const requires = { minVersion: '22.1.5' };  // unbound/settings/*HostOverride
 const WHICH = { type: 'string', description: 'Override uuid, or its full name when only one record has it' } as const;
 

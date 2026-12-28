@@ -5,6 +5,7 @@
 // Tools: Firewall rules, presets and rule order.
 import { ErrorCode, McpError } from '@modelcontextprotocol/sdk/types.js';
 import { strictFlag } from '../utils/flag.js';
+import { RULES_EFFECT, type ChangePreview, type PlannedRequest } from '../utils/preview.js';
 import { FirewallCategoryResource } from '../resources/firewall/category.js';
 import { FirewallRuleResource, type RulePlace } from '../resources/firewall/rule.js';
 import { MAX_SEQUENCE } from '../resources/firewall/rule-move.js';
@@ -73,6 +74,14 @@ function placeLine(place: RulePlace | null): string {
   const on = place.interfaces.length ? place.interfaces.join(', ') : 'every interface';
   const tier = place.tier === 'not applied' ? 'not applied, because its interfaces do not exist' : `${place.tier} tier`;
   return `\nPlace: ${tier}, sequence ${place.sequence}, on ${on}. Floating rules come first, then those on an interface group, then those on one interface; within a tier the lowest sequence comes first.`;
+}
+
+/** The preview of a change to one rule. */
+async function ruleChange(rules: FirewallRuleResource, planned: PlannedRequest[], action: string, notes: string[] = []): Promise<ChangePreview> {
+  const [{ before, after }] = await rules.plannedChanges(planned);
+  const sent = planned[0].data?.rule?.interface;
+  const floating = typeof sent === 'string' && sent.split(',').filter(Boolean).length !== 1 ? [`This is a floating rule. ${FLOATING}`] : [];
+  return { action, before, after, warnings: [...notes, ...floating, ...(after ? FirewallRuleResource.familyNotes(after) : [])], effect: RULES_EFFECT };
 }
 
 const INTERFACE_ARG = { type: 'array', items: { type: 'string' }, description: 'Interface, by identifier (opt1) or description. Several interfaces make a floating rule' };
@@ -177,6 +186,10 @@ export default defineFeature({
       },
       writes: 'firewall',
       requires: { minVersion: '24.1', plugin: 'os-firewall' },  // firewall/filter in core
+      preview: ({ res, args }, planned) => ruleChange(res.rules, planned, 'create firewall rule', [
+        ...(args.ipprotocol ? [] : ['The rule matches IPv4 only. Set ipprotocol to inet6 or inet46 for IPv6']),
+        ...(args.sequence ? [] : ['The rule goes to the end of its tier: rules before it are evaluated first. Set sequence, or use move_firewall_rule afterwards']),
+      ]),
       handler: async ({ res, args }) => {
         if (!args || !args.action || !args.direction ||
             !args.protocol || !args.source || !args.destination) {
@@ -248,6 +261,8 @@ export default defineFeature({
       },
       writes: 'firewall',
       requires: { minVersion: '24.1', plugin: 'os-firewall' },  // firewall/filter in core
+      preview: ({ res, args }, planned) => ruleChange(res.rules, planned, `create firewall rule from the preset ${args.preset}`,
+        ['The rule matches IPv4 only', 'The rule goes to the end of its tier: rules before it are evaluated first']),
       handler: async ({ res, args }) => {
         if (!args || !args.preset || !args.interface) {
           throw new McpError(
@@ -293,6 +308,8 @@ export default defineFeature({
         properties: {
           uuid: { type: 'string', description: 'Firewall rule UUID' },
           enabled: { type: 'boolean', description: 'Enable/disable rule' },
+          action: { type: 'string', description: 'New action', enum: ['pass', 'block', 'reject'] },
+          protocol: { type: 'string', description: 'New protocol (any/tcp/udp/tcp/udp/icmp/...). A protocol without ports is refused while the rule has any: set sourcePort and destinationPort to "" in the same call' },
           description: { type: 'string', description: 'New description' },
           interface: INTERFACE_ARG,
           floating: { type: 'boolean', description: `true without interface: the rule applies to every interface from now on. ${FLOATING}` },
@@ -305,14 +322,15 @@ export default defineFeature({
           ipprotocol: { type: 'string', description: 'New address family: inet (IPv4 only), inet6 (IPv6 only) or inet46 (both)', enum: ['inet', 'inet6', 'inet46'] },
           sourceNot: { type: 'boolean', description: 'Invert the source match (NOT source)' },
           destinationNot: { type: 'boolean', description: 'Invert the destination match (NOT destination)' },
-          sourcePort: { type: 'string', description: 'New source port' },
-          destinationPort: { type: 'string', description: 'New destination port' },
+          sourcePort: { type: 'string', description: 'New source port; "" for any' },
+          destinationPort: { type: 'string', description: 'New destination port; "" for any' },
           log: { type: 'boolean', description: 'Enable/disable logging for packets matching this rule' }
         },
         required: ['uuid']
       },
       writes: 'firewall',
       requires: { minVersion: '24.1', plugin: 'os-firewall' },  // firewall/filter in core
+      preview: ({ res }, planned) => ruleChange(res.rules, planned, 'update firewall rule'),
       handler: async ({ res, args }) => {
         if (!args || !args.uuid) {
           throw new McpError(
@@ -324,6 +342,8 @@ export default defineFeature({
         try {
           const updates: any = {
             interface: interfacesArg(args),
+            action: args.action || undefined,
+            protocol: args.protocol || undefined,
             direction: args.direction || undefined,
             quick: args.quick === undefined ? undefined : strictFlag(args.quick, 'quick'),
             sequence: sequenceArg(args.sequence),
@@ -395,6 +415,7 @@ export default defineFeature({
       },
       writes: 'firewall',
       requires: { minVersion: '24.1', plugin: 'os-firewall' },  // firewall/filter in core
+      preview: ({ res }, planned) => ruleChange(res.rules, planned, 'delete firewall rule'),
       handler: async ({ res, args }) => {
         if (!args || !args.uuid) {
           throw new McpError(
@@ -432,6 +453,7 @@ export default defineFeature({
       writes: 'firewall',
       level: 'operate',
       requires: { minVersion: '24.1', plugin: 'os-firewall' },  // firewall/filter in core
+      preview: ({ res }, planned) => ruleChange(res.rules, planned, `turn firewall rule ${planned[0].data.rule.enabled === '1' ? 'on' : 'off'}`),
       handler: async ({ res, args }) => {
         if (!args || !args.uuid) {
           throw new McpError(
@@ -470,6 +492,7 @@ export default defineFeature({
       writes: 'firewall',
       level: 'operate',
       requires: { minVersion: '24.1', plugin: 'os-firewall' },  // firewall/filter in core
+      preview: ({ res }, planned) => ruleChange(res.rules, planned, `turn logging ${planned[0].data.rule.log === '1' ? 'on' : 'off'} for a firewall rule`),
       handler: async ({ res, args }) => {
         if (!args || !args.uuid) {
           throw new McpError(
@@ -546,7 +569,7 @@ export default defineFeature({
       inputSchema: {
         type: 'object',
         properties: {
-          interface: { type: 'string', description: 'Only rules that can apply to this interface (its own, floating and group rules)' },
+          interface: { type: 'string', description: 'Only rules that apply to this interface, by identifier (opt1) or description: its own, floating ones that include it, and those of interface groups it is in' },
           unusedOnly: { type: 'boolean', description: 'Only enabled rules with 0 packets' },
           includeAutomatic: { type: 'boolean', description: 'Include automatic/system rules (default false)' }
         }
@@ -572,6 +595,16 @@ export default defineFeature({
       },
       writes: 'firewall',
       requires: { minVersion: '24.1', plugin: 'os-firewall' },
+      preview: async ({ res, args }, planned) => {
+        const changes = await res.rules.plannedChanges(planned);
+        const place = (rule: Record<string, unknown> | null) => ({ uuid: rule?.uuid, description: rule?.description, sequence: rule?.sequence });
+        return {
+          action: `move firewall rule before ${args.before}`,
+          before: changes.map(c => place(c.before)), after: changes.map(c => place(c.after)),
+          warnings: changes.length > 1 ? [`There is no room, so ${changes.length - 1} other rule(s) get a new sequence, in the same order as now`] : [],
+          effect: RULES_EFFECT,
+        };
+      },
       handler: async ({ res, args, ctx }) => {
         const uuid = required(args, 'uuid');
         const before = required(args, 'before');

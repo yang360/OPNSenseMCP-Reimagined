@@ -16,7 +16,7 @@ describe('create_firewall_rule', () => {
   const create = async (args: Record<string, unknown>, existing: Parameters<typeof fakeRules>[0] = [[1, 'lan', 100]]) => {
     const store = fakeRules(existing);
     const fw = featureHarness(rules, { api: store.api });
-    return { store, fw, text: await fw.text('create_firewall_rule', { ...NEW, ...args }) };
+    return { store, fw, text: await fw.text('create_firewall_rule', { confirm: true, ...NEW, ...args }) };
   };
 
   it('puts the rule at the given sequence and says where it is', async () => {
@@ -83,13 +83,13 @@ describe('create_firewall_rule', () => {
 
   it('says there are no categories when OPNsense has none', async () => {
     const fw = featureHarness(rules, { api: fakeRules([], { noCategories: true }).api });
-    expect(await fw.text('create_firewall_rule', { ...NEW, interface: 'lan', categories: ['web'] })).toMatch(/There is no category "web"\. Known: none/);
+    expect(await fw.text('create_firewall_rule', { confirm: true, ...NEW, interface: 'lan', categories: ['web'] })).toMatch(/There is no category "web"\. Known: none/);
   });
 
   it('claims no place in a dry run', async () => {
     const store = fakeRules([]);
     const fw = featureHarness(rules, { api: store.api, dryRun: true });
-    expect(await fw.text('create_firewall_rule', { ...NEW, floating: true })).not.toContain('Place:');
+    expect(await fw.text('create_firewall_rule', { confirm: true, ...NEW, floating: true })).not.toContain('Place:');
     expect(store.rules).toEqual({});
   });
 });
@@ -97,7 +97,7 @@ describe('create_firewall_rule', () => {
 describe('create_firewall_preset', () => {
   it('also takes an interface by description', async () => {
     const store = fakeRules([]);
-    const text = await featureHarness(rules, { api: store.api }).text('create_firewall_preset', { preset: 'block-all', interface: 'DMZ' });
+    const text = await featureHarness(rules, { api: store.api }).text('create_firewall_preset', { confirm: true, preset: 'block-all', interface: 'DMZ' });
     expect(store.rules[id(100)].interface).toBe('opt1');
     expect(text).toContain('Place: interface tier');
   });
@@ -107,7 +107,7 @@ describe('update_firewall_rule', () => {
   const update = async (args: Record<string, unknown>) => {
     const store = fakeRules([[1, 'lan', 100], [2, 'lan', 200]]);
     const fw = featureHarness(rules, { api: store.api });
-    return { store, fw, text: await fw.text('update_firewall_rule', { uuid: id(2), ...args }) };
+    return { store, fw, text: await fw.text('update_firewall_rule', { confirm: true, uuid: id(2), ...args }) };
   };
 
   it('sends only the new sequence and reports the place', async () => {
@@ -139,7 +139,7 @@ describe('move_firewall_rule', () => {
   const move = async (existing: Parameters<typeof fakeRules>[0], uuid: number, before: number, opts: { dryRun?: boolean; ignoreSequence?: boolean } = {}) => {
     const store = fakeRules(existing, opts);
     const fw = featureHarness(rules, { api: store.api, dryRun: opts.dryRun });
-    const text = await fw.text('move_firewall_rule', { uuid: id(uuid), before: id(before) });
+    const text = await fw.text('move_firewall_rule', { confirm: true, uuid: id(uuid), before: id(before) });
     return { store, fw, text, sent: writes(fw).map(r => r.path.split('/')[3]) };
   };
 
@@ -196,7 +196,7 @@ describe('move_firewall_rule', () => {
     const set = store.api[`POST /firewall/filter/setRule/${id(2)}`] as (b: any) => any;
     store.api[`POST /firewall/filter/setRule/${id(2)}`] = (b: any) => (n++ === 0 ? (() => { throw new Error('timeout'); })() : set(b));
     const fw = featureHarness(rules, { api: store.api });
-    expect(await fw.text('move_firewall_rule', { uuid: id(4), before: id(1) })).toMatch(/failed: .*not applied, and the old sequences were saved back/);
+    expect(await fw.text('move_firewall_rule', { confirm: true, uuid: id(4), before: id(1) })).toMatch(/failed: .*not applied, and the old sequences were saved back/);
     expect(store.order()).toEqual([1, 2, 3, 4]);
     expect(writes(fw).map(r => r.path.split('/')[3])).not.toContain('apply');
   });
@@ -207,7 +207,7 @@ describe('move_firewall_rule', () => {
     const set = store.api[`POST /firewall/filter/setRule/${id(2)}`] as (b: any) => any;
     store.api[`POST /firewall/filter/setRule/${id(2)}`] = (b: any) => { const r = set(b); if (n++ === 0) throw new Error('timeout'); return r; };
     const fw = featureHarness(rules, { api: store.api });
-    expect(await fw.text('move_firewall_rule', { uuid: id(4), before: id(1) })).toMatch(/failed: .*not applied, and the old sequences were saved back/);
+    expect(await fw.text('move_firewall_rule', { confirm: true, uuid: id(4), before: id(1) })).toMatch(/failed: .*not applied, and the old sequences were saved back/);
     expect(store.order()).toEqual([1, 2, 3, 4]);
     expect(writes(fw).map(r => r.path.split('/')[3])).not.toContain('apply');
   });

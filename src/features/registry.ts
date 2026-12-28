@@ -3,6 +3,7 @@
 
 import { scrubSecretsInText } from '../utils/scrub-secrets.js';
 import { readOnlyTool } from '../api/client.js';
+import { CONFIRM, PREVIEW_NEXT, previewScope, type PlannedRequest } from '../utils/preview.js';
 import { ErrorCode, McpError, type CallToolResult, type Tool } from '@modelcontextprotocol/sdk/types.js';
 import type { GateTables } from '../utils/opnsense-version.js';
 import { checkArgs } from '../utils/validate-args.js';
@@ -51,6 +52,39 @@ async function run(tool: FeatureTool<unknown>, call: ToolCall<unknown>): Promise
   }
 }
 
+/** Runs the call with its writes held back, and answers what they would change. */
+async function showChange(tool: FeatureTool<unknown>, call: ToolCall<unknown>): Promise<CallToolResult> {
+  const planned: PlannedRequest[] = [];
+  return previewScope.run({ planned }, async () => {
+    const tried = await run(tool, { ...call, args: { ...call.args } });
+    if (tried.isError) return tried;
+    let shown: Record<string, unknown>;
+    if (!planned.length) {
+      shown = { action: tool.name, next: 'Nothing to change: this call would send no change to the firewall.' };
+    } else {
+      try {
+        const { warnings, ...change } = await tool.preview!(call, planned);
+        shown = { ...change, ...(warnings?.length ? { warnings } : {}), next: PREVIEW_NEXT };
+      } catch (error: any) {
+        throw new McpError(ErrorCode.InvalidRequest, error.message);
+      }
+    }
+    return { content: [{ type: 'text', text: JSON.stringify({ preview: true, ...shown }, null, 2) }] };
+  });
+}
+
+/** A tool with a preview takes `confirm`, and says so. */
+function withConfirm(tool: FeatureTool<unknown>): FeatureTool<unknown> {
+  if (!tool.preview) return tool;
+  if (tool.writes !== 'firewall') throw new Error(`Tool ${tool.name} has a preview but does not change the firewall`);
+  if (tool.inputSchema.properties?.confirm) throw new Error(`Tool ${tool.name}: confirm is added for a tool with a preview`);
+  return {
+    ...tool,
+    description: `${tool.description.replace(/([^.])$/, '$1.')} Shows the change first; confirm=true applies it.`,
+    inputSchema: { ...tool.inputSchema, properties: { ...tool.inputSchema.properties, confirm: CONFIRM } },
+  };
+}
+
 /**
  * The call's arguments, checked against the tool's schema and converted to
  * its types. A tool that makes changes refuses an argument it does not have,
@@ -88,7 +122,8 @@ export function registerFeatures(features: readonly Feature[]): RegisteredTool[]
   for (const feature of features) {
     if (featureNames.has(feature.name)) throw new Error(`Feature ${feature.name} is registered twice`);
     featureNames.add(feature.name);
-    for (const tool of feature.tools) {
+    for (const declared of feature.tools) {
+      const tool = withConfirm(declared);
       const { name, description, inputSchema, writes, requires = {} } = tool;
       if (names.has(name)) throw new Error(`Tool ${name} is defined twice`);
       names.add(name);
@@ -104,10 +139,11 @@ export function registerFeatures(features: readonly Feature[]): RegisteredTool[]
         definition: { name, description, inputSchema },
         handler: async (ctx, args) => {
           // Before connecting: a refused call sends nothing to the firewall.
-          const { args: checked, warning } = checkedCall(tool, args);
+          const { args: { confirm, ...rest }, warning } = checkedCall(tool, args);
+          const checked = tool.preview || confirm === undefined ? rest : { ...rest, confirm };
           if (tool.connect !== false) await ctx.ensureInitialized();
           // A tool that only reads may send only reads, whatever the mode (#238).
-          const call = () => run(tool, { res: ctx.resourcesOf(feature), args: checked, ctx });
+          const call = () => (tool.preview && confirm !== true ? showChange : run)(tool, { res: ctx.resourcesOf(feature), args: checked, ctx });
           const result = writes === 'none' ? await readOnlyTool.run({ tool: name }, call) : await call();
           // No secrets in answers, whatever the tool read (#238).
           const content = result.content.map(c => c.type === 'text' ? { ...c, text: scrubSecretsInText(c.text) } : c);

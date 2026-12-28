@@ -10,6 +10,7 @@ import https from 'https';
 import fs from 'fs';
 import { APICall } from '../macro/types.js';
 import { logger } from '../utils/logger.js';
+import { previewing, previewScope } from '../utils/preview.js';
 
 /**
  * Custom error class for OPNsense API errors
@@ -338,10 +339,10 @@ export class OPNSenseAPIClient {
   }
 
   /**
-   * Whether this client is running in dry-run mode (mutations simulated, not sent).
+   * Whether mutations are simulated, not sent: in dry-run mode, or for a call that is only previewed.
    */
   isDryRun(): boolean {
-    return this.dryRun;
+    return this.dryRun || previewing();
   }
 
   /**
@@ -426,6 +427,13 @@ export class OPNSenseAPIClient {
         message
       });
       throw new OPNSenseAPIError(message, 403);
+    }
+
+    // A preview shows what would be sent; it is no call to log or to record in a macro.
+    const preview = previewScope.getStore();
+    if (preview) {
+      preview.planned.push({ method, path, data });
+      return { result: 'dry-run', dryRun: true, message: `Preview: ${method} ${path} was not sent.`, wouldSend: { method, path, data } };
     }
 
     if (this.dryRun) {

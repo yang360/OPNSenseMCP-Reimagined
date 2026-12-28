@@ -73,7 +73,7 @@
     },
     {
       "name": "create_firewall_rule",
-      "description": "Create a new firewall rule. The answer says in which tier it is evaluated: floating, interface group or interface.",
+      "description": "Create a new firewall rule. The answer says in which tier it is evaluated: floating, interface group or interface. Shows the change first; confirm=true applies it.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -175,6 +175,11 @@
             "type": "boolean",
             "description": "Enable rule",
             "default": true
+          },
+          "confirm": {
+            "type": "boolean",
+            "description": "Save and apply. Without it the call only shows the change, before and after",
+            "default": false
           }
         },
         "required": [
@@ -195,19 +200,19 @@
       ],
       "calls": {
         "unconfigured": {
-          "error": "MCP error -32602: MCP error -32602: create_firewall_rule was not run: action is required; direction is required; protocol is required; source is required; destination is required. It takes: action, interface, floating, direction, quick, sequence, ipprotocol, protocol, source, sourcePort, sourceNot, destination, destinationNot, destinationPort, description, categories, log, enabled."
+          "error": "MCP error -32602: MCP error -32602: create_firewall_rule was not run: action is required; direction is required; protocol is required; source is required; destination is required. It takes: action, interface, floating, direction, quick, sequence, ipprotocol, protocol, source, sourcePort, sourceNot, destination, destinationNot, destinationPort, description, categories, log, enabled, confirm."
         },
         "readOnly": {
           "error": "MCP error -32600: MCP error -32600: Tool 'create_firewall_rule' is unavailable: server is running in read-only mode (OPNSENSE_READ_ONLY=true)."
         },
         "dryRun": {
-          "error": "MCP error -32602: MCP error -32602: create_firewall_rule was not run: action is required; direction is required; protocol is required; source is required; destination is required. It takes: action, interface, floating, direction, quick, sequence, ipprotocol, protocol, source, sourcePort, sourceNot, destination, destinationNot, destinationPort, description, categories, log, enabled."
+          "error": "MCP error -32602: MCP error -32602: create_firewall_rule was not run: action is required; direction is required; protocol is required; source is required; destination is required. It takes: action, interface, floating, direction, quick, sequence, ipprotocol, protocol, source, sourcePort, sourceNot, destination, destinationNot, destinationPort, description, categories, log, enabled, confirm."
         }
       }
     },
     {
       "name": "create_firewall_preset",
-      "description": "Create a firewall rule from a preset",
+      "description": "Create a firewall rule from a preset. Shows the change first; confirm=true applies it.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -235,6 +240,11 @@
           "description": {
             "type": "string",
             "description": "Description override (optional)"
+          },
+          "confirm": {
+            "type": "boolean",
+            "description": "Save and apply. Without it the call only shows the change, before and after",
+            "default": false
           }
         },
         "required": [
@@ -252,19 +262,19 @@
       ],
       "calls": {
         "unconfigured": {
-          "error": "MCP error -32602: MCP error -32602: create_firewall_preset was not run: preset is required; interface is required. It takes: preset, interface, source, destination, description."
+          "error": "MCP error -32602: MCP error -32602: create_firewall_preset was not run: preset is required; interface is required. It takes: preset, interface, source, destination, description, confirm."
         },
         "readOnly": {
           "error": "MCP error -32600: MCP error -32600: Tool 'create_firewall_preset' is unavailable: server is running in read-only mode (OPNSENSE_READ_ONLY=true)."
         },
         "dryRun": {
-          "error": "MCP error -32602: MCP error -32602: create_firewall_preset was not run: preset is required; interface is required. It takes: preset, interface, source, destination, description."
+          "error": "MCP error -32602: MCP error -32602: create_firewall_preset was not run: preset is required; interface is required. It takes: preset, interface, source, destination, description, confirm."
         }
       }
     },
     {
       "name": "update_firewall_rule",
-      "description": "Update a firewall rule: only what is given changes. To place it before another rule, move_firewall_rule is easier than sequence.",
+      "description": "Update a firewall rule: only what is given changes. To place it before another rule, move_firewall_rule is easier than sequence. Shows the change first; confirm=true applies it.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -275,6 +285,19 @@
           "enabled": {
             "type": "boolean",
             "description": "Enable/disable rule"
+          },
+          "action": {
+            "type": "string",
+            "description": "New action",
+            "enum": [
+              "pass",
+              "block",
+              "reject"
+            ]
+          },
+          "protocol": {
+            "type": "string",
+            "description": "New protocol (any/tcp/udp/tcp/udp/icmp/...). A protocol without ports is refused while the rule has any: set sourcePort and destinationPort to \"\" in the same call"
           },
           "description": {
             "type": "string",
@@ -342,15 +365,20 @@
           },
           "sourcePort": {
             "type": "string",
-            "description": "New source port"
+            "description": "New source port; \"\" for any"
           },
           "destinationPort": {
             "type": "string",
-            "description": "New destination port"
+            "description": "New destination port; \"\" for any"
           },
           "log": {
             "type": "boolean",
             "description": "Enable/disable logging for packets matching this rule"
+          },
+          "confirm": {
+            "type": "boolean",
+            "description": "Save and apply. Without it the call only shows the change, before and after",
+            "default": false
           }
         },
         "required": [
@@ -367,25 +395,30 @@
       ],
       "calls": {
         "unconfigured": {
-          "error": "MCP error -32602: MCP error -32602: update_firewall_rule was not run: uuid is required. It takes: uuid, enabled, description, interface, floating, direction, quick, sequence, categories, source, destination, ipprotocol, sourceNot, destinationNot, sourcePort, destinationPort, log."
+          "error": "MCP error -32602: MCP error -32602: update_firewall_rule was not run: uuid is required. It takes: uuid, enabled, action, protocol, description, interface, floating, direction, quick, sequence, categories, source, destination, ipprotocol, sourceNot, destinationNot, sourcePort, destinationPort, log, confirm."
         },
         "readOnly": {
           "error": "MCP error -32600: MCP error -32600: Tool 'update_firewall_rule' is unavailable: server is running in read-only mode (OPNSENSE_READ_ONLY=true)."
         },
         "dryRun": {
-          "error": "MCP error -32602: MCP error -32602: update_firewall_rule was not run: uuid is required. It takes: uuid, enabled, description, interface, floating, direction, quick, sequence, categories, source, destination, ipprotocol, sourceNot, destinationNot, sourcePort, destinationPort, log."
+          "error": "MCP error -32602: MCP error -32602: update_firewall_rule was not run: uuid is required. It takes: uuid, enabled, action, protocol, description, interface, floating, direction, quick, sequence, categories, source, destination, ipprotocol, sourceNot, destinationNot, sourcePort, destinationPort, log, confirm."
         }
       }
     },
     {
       "name": "delete_firewall_rule",
-      "description": "Delete a firewall rule",
+      "description": "Delete a firewall rule. Shows the change first; confirm=true applies it.",
       "inputSchema": {
         "type": "object",
         "properties": {
           "uuid": {
             "type": "string",
             "description": "Firewall rule UUID"
+          },
+          "confirm": {
+            "type": "boolean",
+            "description": "Save and apply. Without it the call only shows the change, before and after",
+            "default": false
           }
         },
         "required": [
@@ -402,25 +435,30 @@
       ],
       "calls": {
         "unconfigured": {
-          "error": "MCP error -32602: MCP error -32602: delete_firewall_rule was not run: uuid is required. It takes: uuid."
+          "error": "MCP error -32602: MCP error -32602: delete_firewall_rule was not run: uuid is required. It takes: uuid, confirm."
         },
         "readOnly": {
           "error": "MCP error -32600: MCP error -32600: Tool 'delete_firewall_rule' is unavailable: server is running in read-only mode (OPNSENSE_READ_ONLY=true)."
         },
         "dryRun": {
-          "error": "MCP error -32602: MCP error -32602: delete_firewall_rule was not run: uuid is required. It takes: uuid."
+          "error": "MCP error -32602: MCP error -32602: delete_firewall_rule was not run: uuid is required. It takes: uuid, confirm."
         }
       }
     },
     {
       "name": "toggle_firewall_rule",
-      "description": "Toggle firewall rule enabled/disabled",
+      "description": "Toggle firewall rule enabled/disabled. Shows the change first; confirm=true applies it.",
       "inputSchema": {
         "type": "object",
         "properties": {
           "uuid": {
             "type": "string",
             "description": "Firewall rule UUID"
+          },
+          "confirm": {
+            "type": "boolean",
+            "description": "Save and apply. Without it the call only shows the change, before and after",
+            "default": false
           }
         },
         "required": [
@@ -437,19 +475,19 @@
       ],
       "calls": {
         "unconfigured": {
-          "error": "MCP error -32602: MCP error -32602: toggle_firewall_rule was not run: uuid is required. It takes: uuid."
+          "error": "MCP error -32602: MCP error -32602: toggle_firewall_rule was not run: uuid is required. It takes: uuid, confirm."
         },
         "readOnly": {
           "error": "MCP error -32600: MCP error -32600: Tool 'toggle_firewall_rule' is unavailable: server is running in read-only mode (OPNSENSE_READ_ONLY=true)."
         },
         "dryRun": {
-          "error": "MCP error -32602: MCP error -32602: toggle_firewall_rule was not run: uuid is required. It takes: uuid."
+          "error": "MCP error -32602: MCP error -32602: toggle_firewall_rule was not run: uuid is required. It takes: uuid, confirm."
         }
       }
     },
     {
       "name": "toggle_firewall_rule_log",
-      "description": "Toggle logging on/off for a firewall rule, or set it explicitly with the \"enable\" argument",
+      "description": "Toggle logging on/off for a firewall rule, or set it explicitly with the \"enable\" argument. Shows the change first; confirm=true applies it.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -460,6 +498,11 @@
           "enable": {
             "type": "boolean",
             "description": "Optional: set logging explicitly (true=on, false=off). If omitted, the current state is flipped."
+          },
+          "confirm": {
+            "type": "boolean",
+            "description": "Save and apply. Without it the call only shows the change, before and after",
+            "default": false
           }
         },
         "required": [
@@ -476,13 +519,13 @@
       ],
       "calls": {
         "unconfigured": {
-          "error": "MCP error -32602: MCP error -32602: toggle_firewall_rule_log was not run: uuid is required. It takes: uuid, enable."
+          "error": "MCP error -32602: MCP error -32602: toggle_firewall_rule_log was not run: uuid is required. It takes: uuid, enable, confirm."
         },
         "readOnly": {
           "error": "MCP error -32600: MCP error -32600: Tool 'toggle_firewall_rule_log' is unavailable: server is running in read-only mode (OPNSENSE_READ_ONLY=true)."
         },
         "dryRun": {
-          "error": "MCP error -32602: MCP error -32602: toggle_firewall_rule_log was not run: uuid is required. It takes: uuid, enable."
+          "error": "MCP error -32602: MCP error -32602: toggle_firewall_rule_log was not run: uuid is required. It takes: uuid, enable, confirm."
         }
       }
     },
@@ -527,7 +570,7 @@
         "properties": {
           "interface": {
             "type": "string",
-            "description": "Only rules that can apply to this interface (its own, floating and group rules)"
+            "description": "Only rules that apply to this interface, by identifier (opt1) or description: its own, floating ones that include it, and those of interface groups it is in"
           },
           "unusedOnly": {
             "type": "boolean",
@@ -565,7 +608,7 @@
     },
     {
       "name": "move_firewall_rule",
-      "description": "Put a firewall rule right before another one, so that it is evaluated first. Both must be in the same tier (see list_firewall_rule_order). Other rules are renumbered only when there is no room.",
+      "description": "Put a firewall rule right before another one, so that it is evaluated first. Both must be in the same tier (see list_firewall_rule_order). Other rules are renumbered only when there is no room. Shows the change first; confirm=true applies it.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -576,6 +619,11 @@
           "before": {
             "type": "string",
             "description": "UUID of the rule it must come before"
+          },
+          "confirm": {
+            "type": "boolean",
+            "description": "Save and apply. Without it the call only shows the change, before and after",
+            "default": false
           }
         },
         "required": [
@@ -593,13 +641,13 @@
       ],
       "calls": {
         "unconfigured": {
-          "error": "MCP error -32602: MCP error -32602: move_firewall_rule was not run: uuid is required; before is required. It takes: uuid, before."
+          "error": "MCP error -32602: MCP error -32602: move_firewall_rule was not run: uuid is required; before is required. It takes: uuid, before, confirm."
         },
         "readOnly": {
           "error": "MCP error -32600: MCP error -32600: Tool 'move_firewall_rule' is unavailable: server is running in read-only mode (OPNSENSE_READ_ONLY=true)."
         },
         "dryRun": {
-          "error": "MCP error -32602: MCP error -32602: move_firewall_rule was not run: uuid is required; before is required. It takes: uuid, before."
+          "error": "MCP error -32602: MCP error -32602: move_firewall_rule was not run: uuid is required; before is required. It takes: uuid, before, confirm."
         }
       }
     },

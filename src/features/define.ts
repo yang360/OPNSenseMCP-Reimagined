@@ -10,6 +10,7 @@ import { ErrorCode, McpError, type CallToolResult, type Tool } from '@modelconte
 import type { OPNSenseAPIClient } from '../api/client.js';
 import type { MacroRecorder } from '../macro/index.js';
 import type SSHExecutor from '../resources/ssh/executor.js';
+import type { ChangePreview, PlannedRequest } from '../utils/preview.js';
 import type { ToolContext } from './context.js';
 
 /**
@@ -82,7 +83,7 @@ export interface ToolCall<R> {
   ctx: ToolContext;
 }
 
-interface ToolDeclaration {
+interface ToolDeclaration<R> {
   name: string;
   description: string;
   inputSchema: Tool['inputSchema'];
@@ -94,10 +95,17 @@ interface ToolDeclaration {
    */
   level?: ToolLevel;
   requires?: ToolRequires;
+  /**
+   * Makes the tool show its change until it is called with `confirm`, an
+   * argument the registry adds. Without it the tool runs with its writes held
+   * back (src/utils/preview.ts), so it still refuses what it would refuse;
+   * this then says what those writes, in `planned`, change.
+   */
+  preview?: (call: ToolCall<R>, planned: PlannedRequest[]) => Promise<ChangePreview>;
 }
 
 /** A tool declares what it is, and how it runs in one of three ways. */
-export type FeatureTool<R> = ToolDeclaration & (
+export type FeatureTool<R> = ToolDeclaration<R> & (
   | {
     /** Builds the whole answer. Runs once the server is connected. */
     handler: (call: ToolCall<R>) => Promise<CallToolResult>;

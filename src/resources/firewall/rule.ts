@@ -5,7 +5,9 @@
 // Firewall Rule Resource Implementation
 import { OPNSenseAPIClient, isDryRunResponse } from '../../api/client.js';
 import { customInterfaceNames, mapProtocol } from '../../utils/interface-mapper.js';
+import { isIP } from 'node:net';
 import { logger } from '../../utils/logger.js';
+import type { PlannedRequest } from '../../utils/preview.js';
 import { isRightBefore, planMove, withChanges, type PlacedRule } from './rule-move.js';
 import { tierOf, type RuleTier } from './rule-order.js';
 
@@ -28,6 +30,19 @@ const split = (list: string): string[] => list.split(',').map(x => x.trim()).fil
 
 /** Where a rule is evaluated. */
 export interface RulePlace { tier: RuleTier; sequence: string; interfaces: string[] }
+
+/** Protocols that have ports, as OPNsense spells them. */
+const PORT_PROTOCOLS = ['TCP', 'UDP', 'TCP/UDP'];
+/** Settings that OPNsense takes for TCP only. */
+const TCP_ONLY = ['statetimeout', 'max-src-conn', 'tcpflags1', 'tcpflags2', 'tcpflags_any', 'max-src-conn-rate', 'max-src-conn-rates', 'overload'];
+/** The fields that decide whether a rule's settings go together. */
+const RELATED = ['protocol', 'source_port', 'destination_port'];
+/** Fields of a stored rule that OPNsense works out, and yes/no fields worth showing when they are off. */
+const DERIVED = ['prio_group', 'sort_order', 'audit'];
+const SHOWN_WHEN_OFF = ['enabled', 'quick', 'log'];
+
+/** One rule as it is and as it would be, in the fields get_firewall_rule shows. */
+export interface RuleChange { before: Record<string, unknown> | null; after: Record<string, unknown> | null }
 
 /** Refuse anything but a UUID before it is put into an API path. */
 function requireUuid(uuid: string): void {
@@ -343,12 +358,12 @@ export class FirewallRuleResource {
    * they are and OPNsense checks them.
    */
   private async resolveNames<T extends Partial<FirewallRule>>(rule: T): Promise<T> {
-    if (!rule.interface && !rule.categories) return rule;
+    if (!rule.interface && !rule.categories && !rule.protocol) return rule;
     let form: any;
     try {
       form = (await this.client.get('/firewall/filter/getRule'))?.rule;
     } catch (error) {
-      logger.warn('Could not read the interfaces and categories a rule can have:', error);
+      logger.warn('Could not read the values a rule can have:', error);
     }
     const out = { ...rule };
     if (rule.interface) {
@@ -356,6 +371,12 @@ export class FirewallRuleResource {
       const custom = customInterfaceNames();
       const names = split(rule.interface).map(n => custom[n] ?? custom[n.toLowerCase()] ?? n);
       out.interface = [...new Set(options && Object.keys(options).length ? names.map(n => choose('interface', n, options)) : names)].join(',');
+    }
+    if (rule.protocol) {
+      const name = mapProtocol(rule.protocol);
+      const known = form?.protocol && typeof form.protocol === 'object' ? Object.keys(form.protocol) : [];
+      out.protocol = known.find(k => k.toLowerCase() === name.toLowerCase()) ?? name;
+      if (known.length && !known.includes(out.protocol)) throw new Error(`There is no protocol ${JSON.stringify(rule.protocol)}. Common ones: any, TCP, UDP, TCP/UDP, ICMP, IPV6-ICMP`);
     }
     // Without any category OPNsense returns an empty list here, not an object.
     if (rule.categories && form) {
@@ -374,7 +395,6 @@ export class FirewallRuleResource {
     }
     
     const mappedRule = await this.resolveNames(rule);
-    mappedRule.protocol = mapProtocol(rule.protocol);
 
     // Validate rule
     const errors = this.validateRule(mappedRule);
@@ -489,6 +509,10 @@ export class FirewallRuleResource {
       if (k !== 'uuid' && v !== undefined) changes[k] = v;
     }
     if (!Object.keys(changes).length) return true;
+    if (RELATED.some(k => k in changes)) {
+      const wrong = FirewallRuleResource.conflicts({ ...FirewallRuleResource.flattenRule(existing), ...changes });
+      if (wrong.length) throw new Error(`Nothing was changed: ${wrong.join('; ')}`);
+    }
 
     const res: any = await this.client.post(`/firewall/filter/setRule/${uuid}`, { rule: changes });
     if (res?.dryRun) return true;
@@ -623,6 +647,69 @@ export class FirewallRuleResource {
         out[key] = value;
       }
     }
+    return out;
+  }
+
+  /** Settings of a (flattened) rule that OPNsense refuses together, in words that say what to change. */
+  static conflicts(rule: Record<string, any>): string[] {
+    const protocol = String(rule.protocol || 'any');
+    const is = (...names: string[]) => names.includes(protocol.toUpperCase());
+    const set = (field: string) => !['', '0'].includes(String(rule[field] ?? ''));
+    const out: string[] = [];
+    for (const [field, arg, what] of [['source_port', 'sourcePort', 'source port'], ['destination_port', 'destinationPort', 'destination port']]) {
+      if (set(field) && !is(...PORT_PROTOCOLS)) {
+        out.push(`the rule has the ${what} ${rule[field]}, and ports work only with TCP, UDP or TCP/UDP, not ${protocol}. Set ${arg} to "" to take the port off`);
+      }
+    }
+    if (set('icmptype') && !is('ICMP')) out.push(`the rule is limited to ICMP type ${rule.icmptype}, which works only with ICMP, not ${protocol}. Take that off in the web interface first`);
+    if (set('icmp6type') && !is('IPV6-ICMP')) out.push(`the rule is limited to ICMPv6 type ${rule.icmp6type}, which works only with IPV6-ICMP, not ${protocol}. Take that off in the web interface first`);
+    const tcp = is('TCP', 'TCP/UDP') ? [] : TCP_ONLY.filter(set);
+    if (tcp.length) out.push(`the rule has settings for TCP only (${tcp.join(', ')}), which do not work with ${protocol}. Take them off in the web interface first`);
+    return out;
+  }
+
+  /** A note when an address in the rule is not of the rule's address family: OPNsense refuses that. */
+  static familyNotes(rule: Record<string, any>): string[] {
+    return ['source_net', 'destination_net'].flatMap(field => {
+      const version = isIP(String(rule[field] ?? '').split('/')[0]);
+      const family = version && (version === 6 ? 'inet6' : 'inet');
+      return family && rule.ipprotocol && rule.ipprotocol !== family
+        ? [`OPNsense will refuse this: ${rule[field]} is an ${version === 6 ? 'IPv6' : 'IPv4'} address, so ipprotocol must be ${family}, not ${rule.ipprotocol}`] : [];
+    });
+  }
+
+  /** What held-back requests would change, rule by rule. An error when a rule is not there. */
+  async plannedChanges(planned: PlannedRequest[]): Promise<RuleChange[]> {
+    const out: RuleChange[] = [];
+    for (const { path, data } of planned) {
+      const [, action, uuid] = /^\/firewall\/filter\/(addRule|setRule|delRule)(?:\/([^/]+))?$/.exec(path) ?? [];
+      if (!action) continue;
+      if (action === 'addRule') {
+        const form = await this.client.get<any>('/firewall/filter/getRule').catch(() => null);
+        out.push({ before: null, after: FirewallRuleResource.shown(data.rule, form?.rule) });
+        continue;
+      }
+      const rule: any = await this.get(uuid);
+      if (!rule) throw new Error(`Firewall rule ${uuid} not found`);
+      const now = FirewallRuleResource.flattenRule(rule);
+      out.push({
+        before: FirewallRuleResource.shown(now, rule),
+        after: action === 'delRule' ? null : FirewallRuleResource.shown({ ...now, ...data.rule }, rule),
+      });
+    }
+    return out;
+  }
+
+  /** A flattened rule for reading: what is set, with the names of its interfaces and categories from `form`. */
+  private static shown(rule: Record<string, any>, form: Record<string, any> | undefined): Record<string, unknown> {
+    const named = (field: string, both: boolean) => split(String(rule[field] ?? '')).map(k => {
+      const name = form?.[field]?.[k]?.value;
+      return !name || name === k ? k : both ? `${k} (${name})` : String(name);
+    }).join(', ');
+    const out: Record<string, unknown> = Object.fromEntries(Object.entries(rule).filter(([k, v]) =>
+      !DERIVED.includes(k) && v !== '' && v !== null && v !== undefined && (v !== '0' || SHOWN_WHEN_OFF.includes(k))));
+    out.interface = named('interface', true) || 'every interface (floating)';
+    if (rule.categories) out.categories = named('categories', false);
     return out;
   }
 

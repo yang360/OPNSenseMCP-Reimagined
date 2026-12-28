@@ -41,8 +41,8 @@ export const PROMPTS: PromptDef[] = [
 
 1. Read the current state that the change touches (rules, aliases, NAT, interface settings) and restate exactly what will change, item by item.
 2. list_backups: note the newest firewall config revision so it can be reverted with restore_backup. For firmware updates or anything that touches the whole system, create_snapshot first (ZFS installs) so the firewall can boot back into the old state.
-3. If the server runs with OPNSENSE_DRY_RUN=true, run the change and show what would be sent. Otherwise show the exact tool calls and arguments and wait for confirmation before sending them.
-4. Apply. For rules, put any pass exception in the same tier as the block it must beat (see list_firewall_rule_order).
+3. Tools that take a confirm argument (rules, NAT, aliases, dnsmasq, host overrides) only show the change until it is true: call them without it, show the before, after and warnings they answer, and wait for confirmation. For other tools show the exact calls and arguments and wait for confirmation, or run them with OPNSENSE_DRY_RUN=true to show what would be sent.
+4. Apply, with confirm=true where a tool takes it. For rules, put any pass exception in the same tier as the block it must beat (see list_firewall_rule_order).
 5. Verify from live data: the rule/alias/setting reads back as intended, get_firewall_log shows the expected pass/block, and clear_firewall_states for the affected hosts if old connections must be re-evaluated.
 6. Report what changed and how to undo it (the backup revision, or the inverse tool calls).`,
   },
@@ -71,7 +71,7 @@ export const PROMPTS: PromptDef[] = [
 1. Find the interface the traffic arrives on (interface_list_overview / interface_get_config, or get_firewall_log for a blocked attempt).
 2. list_firewall_rule_order for that interface: find the rule that blocks this flow today and its tier. The new pass must be in the same tier as that block, with a lower sequence, or it will never be reached. A single-interface pass cannot beat a group or floating block: put it on the same group, or make it floating.
 3. Prefer existing aliases (list_firewall_aliases) over raw addresses; for "anything outside my networks" use a negated destination (destinationNot) rather than "any".
-4. Show the exact create_firewall_rule arguments, with enabled=false, and wait for confirmation. Then create it, put it before the block with move_firewall_rule, and enable it with update_firewall_rule. Use the safe_firewall_change steps if the server is not in dry-run mode.
+4. Call create_firewall_rule with enabled=false and without confirm, show the preview, and wait for confirmation. Then create it with confirm=true, put it before the block with move_firewall_rule, and enable it with update_firewall_rule. Use the safe_firewall_change steps if the server is not in dry-run mode.
 5. Verify with get_firewall_log that the flow now passes, and clear_firewall_states for the source if an old blocked state lingers.`,
   },
 ];

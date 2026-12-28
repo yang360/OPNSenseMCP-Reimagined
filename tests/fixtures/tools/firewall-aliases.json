@@ -69,7 +69,7 @@
     },
     {
       "name": "create_firewall_alias",
-      "description": "Create a firewall alias and apply it. An external alias starts empty: fill it with alias_table_add.",
+      "description": "Create a firewall alias and apply it. An external alias starts empty: fill it with alias_table_add. Shows the change first; confirm=true applies it.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -96,6 +96,11 @@
             "type": "boolean",
             "description": "Enable alias",
             "default": true
+          },
+          "confirm": {
+            "type": "boolean",
+            "description": "Save and apply. Without it the call only shows the change, before and after",
+            "default": false
           }
         },
         "required": [
@@ -112,19 +117,19 @@
       ],
       "calls": {
         "unconfigured": {
-          "error": "MCP error -32602: MCP error -32602: create_firewall_alias was not run: name is required; type is required. It takes: name, type, content, description, enabled."
+          "error": "MCP error -32602: MCP error -32602: create_firewall_alias was not run: name is required; type is required. It takes: name, type, content, description, enabled, confirm."
         },
         "readOnly": {
           "error": "MCP error -32600: MCP error -32600: Tool 'create_firewall_alias' is unavailable: server is running in read-only mode (OPNSENSE_READ_ONLY=true)."
         },
         "dryRun": {
-          "error": "MCP error -32602: MCP error -32602: create_firewall_alias was not run: name is required; type is required. It takes: name, type, content, description, enabled."
+          "error": "MCP error -32602: MCP error -32602: create_firewall_alias was not run: name is required; type is required. It takes: name, type, content, description, enabled, confirm."
         }
       }
     },
     {
       "name": "update_firewall_alias",
-      "description": "Change a firewall alias (entries, description, enabled) and apply it. Only the given fields are changed.",
+      "description": "Change a firewall alias (entries, description, enabled) and apply it. Only the given fields are changed. Shows the change first; confirm=true applies it.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -160,6 +165,11 @@
           "enabled": {
             "type": "boolean",
             "description": "Enable/disable alias"
+          },
+          "confirm": {
+            "type": "boolean",
+            "description": "Save and apply. Without it the call only shows the change, before and after",
+            "default": false
           }
         },
         "required": [
@@ -175,25 +185,30 @@
       ],
       "calls": {
         "unconfigured": {
-          "error": "MCP error -32602: MCP error -32602: update_firewall_alias was not run: alias is required. It takes: alias, content, addEntries, removeEntries, description, enabled."
+          "error": "MCP error -32602: MCP error -32602: update_firewall_alias was not run: alias is required. It takes: alias, content, addEntries, removeEntries, description, enabled, confirm."
         },
         "readOnly": {
           "error": "MCP error -32600: MCP error -32600: Tool 'update_firewall_alias' is unavailable: server is running in read-only mode (OPNSENSE_READ_ONLY=true)."
         },
         "dryRun": {
-          "error": "MCP error -32602: MCP error -32602: update_firewall_alias was not run: alias is required. It takes: alias, content, addEntries, removeEntries, description, enabled."
+          "error": "MCP error -32602: MCP error -32602: update_firewall_alias was not run: alias is required. It takes: alias, content, addEntries, removeEntries, description, enabled, confirm."
         }
       }
     },
     {
       "name": "delete_firewall_alias",
-      "description": "Delete a firewall alias and apply. OPNsense refuses if a rule or another alias still uses it.",
+      "description": "Delete a firewall alias and apply. OPNsense refuses if a rule or another alias still uses it. Shows the change first; confirm=true applies it.",
       "inputSchema": {
         "type": "object",
         "properties": {
           "alias": {
             "type": "string",
             "description": "Alias name or uuid"
+          },
+          "confirm": {
+            "type": "boolean",
+            "description": "Save and apply. Without it the call only shows the change, before and after",
+            "default": false
           }
         },
         "required": [
@@ -209,13 +224,13 @@
       ],
       "calls": {
         "unconfigured": {
-          "error": "MCP error -32602: MCP error -32602: delete_firewall_alias was not run: alias is required. It takes: alias."
+          "error": "MCP error -32602: MCP error -32602: delete_firewall_alias was not run: alias is required. It takes: alias, confirm."
         },
         "readOnly": {
           "error": "MCP error -32600: MCP error -32600: Tool 'delete_firewall_alias' is unavailable: server is running in read-only mode (OPNSENSE_READ_ONLY=true)."
         },
         "dryRun": {
-          "error": "MCP error -32602: MCP error -32602: delete_firewall_alias was not run: alias is required. It takes: alias."
+          "error": "MCP error -32602: MCP error -32602: delete_firewall_alias was not run: alias is required. It takes: alias, confirm."
         }
       }
     },

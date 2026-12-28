@@ -92,7 +92,7 @@
     },
     {
       "name": "nat_list_port_forwards",
-      "description": "List all port forward rules. API from OPNsense 26.1; before that read from the config backup API (legacy: true, uuid \"#<n>\").",
+      "description": "List all port forward rules, with logging, NAT reflection and how their traffic gets past the filter (filter_rule). API from OPNsense 26.1; before that read from the config backup API (legacy: true, uuid \"#<n>\").",
       "inputSchema": {
         "type": "object",
         "properties": {}
@@ -146,7 +146,7 @@
     },
     {
       "name": "nat_set_mode",
-      "description": "Set outbound NAT mode (automatic, hybrid, manual, disabled). API from 26.1.11; SSH before.",
+      "description": "Set outbound NAT mode (automatic, hybrid, manual, disabled). API from 26.1.11; SSH before. Shows the change first; confirm=true applies it.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -160,6 +160,11 @@
               "disabled"
             ],
             "description": "NAT mode to set ('advanced' is OPNsense's name for manual)"
+          },
+          "confirm": {
+            "type": "boolean",
+            "description": "Save and apply. Without it the call only shows the change, before and after",
+            "default": false
           }
         },
         "required": [
@@ -175,19 +180,19 @@
       ],
       "calls": {
         "unconfigured": {
-          "error": "MCP error -32602: MCP error -32602: nat_set_mode was not run: mode is required. It takes: mode."
+          "error": "MCP error -32602: MCP error -32602: nat_set_mode was not run: mode is required. It takes: mode, confirm."
         },
         "readOnly": {
           "error": "MCP error -32600: MCP error -32600: Tool 'nat_set_mode' is unavailable: server is running in read-only mode (OPNSENSE_READ_ONLY=true)."
         },
         "dryRun": {
-          "error": "MCP error -32602: MCP error -32602: nat_set_mode was not run: mode is required. It takes: mode."
+          "error": "MCP error -32602: MCP error -32602: nat_set_mode was not run: mode is required. It takes: mode, confirm."
         }
       }
     },
     {
       "name": "nat_create_outbound_rule",
-      "description": "Create an outbound NAT rule",
+      "description": "Create an outbound NAT rule. Shows the change first; confirm=true applies it.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -219,6 +224,11 @@
             "type": "string",
             "description": "1 (or true) to enable, 0 (or false) to disable",
             "default": "1"
+          },
+          "confirm": {
+            "type": "boolean",
+            "description": "Save and apply. Without it the call only shows the change, before and after",
+            "default": false
           }
         },
         "required": [
@@ -234,19 +244,19 @@
       ],
       "calls": {
         "unconfigured": {
-          "error": "MCP error -32602: MCP error -32602: nat_create_outbound_rule was not run: interface is required; source_net is required; destination_net is required. It takes: interface, source_net, destination_net, target, nonat, description, enabled."
+          "error": "MCP error -32602: MCP error -32602: nat_create_outbound_rule was not run: interface is required; source_net is required; destination_net is required. It takes: interface, source_net, destination_net, target, nonat, description, enabled, confirm."
         },
         "readOnly": {
           "error": "MCP error -32600: MCP error -32600: Tool 'nat_create_outbound_rule' is unavailable: server is running in read-only mode (OPNSENSE_READ_ONLY=true)."
         },
         "dryRun": {
-          "error": "MCP error -32602: MCP error -32602: nat_create_outbound_rule was not run: interface is required; source_net is required; destination_net is required. It takes: interface, source_net, destination_net, target, nonat, description, enabled."
+          "error": "MCP error -32602: MCP error -32602: nat_create_outbound_rule was not run: interface is required; source_net is required; destination_net is required. It takes: interface, source_net, destination_net, target, nonat, description, enabled, confirm."
         }
       }
     },
     {
       "name": "nat_delete_outbound_rule",
-      "description": "Delete a manual outbound NAT rule by uuid, \"#<n>\" for a legacy rule (before 26.1, needs SSH), or its exact description if that is unique",
+      "description": "Delete a manual outbound NAT rule by uuid, \"#<n>\" for a legacy rule (before 26.1, needs SSH), or its exact description if that is unique. Shows the change first; confirm=true applies it.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -257,6 +267,11 @@
           "description": {
             "type": "string",
             "description": "Exact rule description (used when no uuid is given)"
+          },
+          "confirm": {
+            "type": "boolean",
+            "description": "Save and apply. Without it the call only shows the change, before and after",
+            "default": false
           }
         }
       },
@@ -281,13 +296,13 @@
     },
     {
       "name": "nat_create_port_forward",
-      "description": "Create a port forward rule. API from OPNsense 26.1; before that over SSH, where a unique description is required.",
+      "description": "Create a port forward rule. From OPNsense 26.1 its traffic stays blocked until a rule passes it: set filter_rule, or create one with create_firewall_rule. API from 26.1; before that over SSH, where a unique description is required and the forward passes its own traffic. Shows the change first; confirm=true applies it.",
       "inputSchema": {
         "type": "object",
         "properties": {
           "interface": {
             "type": "string",
-            "description": "Inbound interface (e.g., wan)"
+            "description": "Inbound interface (e.g., wan), by identifier or, from 26.1, description"
           },
           "protocol": {
             "type": "string",
@@ -297,6 +312,28 @@
               "tcp/udp"
             ],
             "description": "Protocol"
+          },
+          "source_net": {
+            "type": "string",
+            "description": "Only from this source: address, network or alias (default any)"
+          },
+          "source_not": {
+            "type": "boolean",
+            "description": "Invert the source match: anything that is NOT source_net (26.1)",
+            "default": false
+          },
+          "source_port": {
+            "type": "string",
+            "description": "Only from this source port; clients normally use a random one, so rarely right (26.1)"
+          },
+          "destination_net": {
+            "type": "string",
+            "description": "Address the traffic is sent to: address, network or alias (default: the interface's own address)"
+          },
+          "destination_not": {
+            "type": "boolean",
+            "description": "Invert the destination match: anything that is NOT destination_net, e.g. to redirect DNS that goes to other servers (26.1)",
+            "default": false
           },
           "destination_port": {
             "type": "string",
@@ -310,6 +347,38 @@
             "type": "string",
             "description": "Internal port(s)"
           },
+          "ipprotocol": {
+            "type": "string",
+            "enum": [
+              "inet",
+              "inet6",
+              "inet46"
+            ],
+            "description": "Address family (default: that of the addresses given, else inet). inet6 and inet46 need 26.1"
+          },
+          "log": {
+            "type": "boolean",
+            "description": "Log packets that match",
+            "default": false
+          },
+          "nat_reflection": {
+            "type": "string",
+            "enum": [
+              "default",
+              "enable",
+              "disable"
+            ],
+            "description": "Whether inside hosts can use the forward through the outside address; default is the firewall's own setting (26.1)"
+          },
+          "filter_rule": {
+            "type": "string",
+            "enum": [
+              "none",
+              "rule",
+              "pass"
+            ],
+            "description": "none (default from 26.1): make no rule. rule: OPNsense adds a matching pass rule after all other rules, so a block rule still wins. pass: matching traffic skips the firewall rules"
+          },
           "description": {
             "type": "string",
             "description": "Rule description"
@@ -318,6 +387,11 @@
             "type": "string",
             "description": "1 (or true) to enable, 0 (or false) to disable",
             "default": "1"
+          },
+          "confirm": {
+            "type": "boolean",
+            "description": "Save and apply. Without it the call only shows the change, before and after",
+            "default": false
           }
         },
         "required": [
@@ -336,25 +410,30 @@
       ],
       "calls": {
         "unconfigured": {
-          "error": "MCP error -32602: MCP error -32602: nat_create_port_forward was not run: interface is required; protocol is required; destination_port is required; target is required. It takes: interface, protocol, destination_port, target, local_port, description, enabled."
+          "error": "MCP error -32602: MCP error -32602: nat_create_port_forward was not run: interface is required; protocol is required; destination_port is required; target is required. It takes: interface, protocol, source_net, source_not, source_port, destination_net, destination_not, destination_port, target, local_port, ipprotocol, log, nat_reflection, filter_rule, description, enabled, confirm."
         },
         "readOnly": {
           "error": "MCP error -32600: MCP error -32600: Tool 'nat_create_port_forward' is unavailable: server is running in read-only mode (OPNSENSE_READ_ONLY=true)."
         },
         "dryRun": {
-          "error": "MCP error -32602: MCP error -32602: nat_create_port_forward was not run: interface is required; protocol is required; destination_port is required; target is required. It takes: interface, protocol, destination_port, target, local_port, description, enabled."
+          "error": "MCP error -32602: MCP error -32602: nat_create_port_forward was not run: interface is required; protocol is required; destination_port is required; target is required. It takes: interface, protocol, source_net, source_not, source_port, destination_net, destination_not, destination_port, target, local_port, ipprotocol, log, nat_reflection, filter_rule, description, enabled, confirm."
         }
       }
     },
     {
       "name": "nat_delete_port_forward",
-      "description": "Delete a port forward rule. API from OPNsense 26.1; SSH before.",
+      "description": "Delete a port forward rule. API from OPNsense 26.1; SSH before. Shows the change first; confirm=true applies it.",
       "inputSchema": {
         "type": "object",
         "properties": {
           "uuid": {
             "type": "string",
             "description": "Port forward uuid, \"#<n>\" from nat_list_port_forwards before 26.1, or its exact unique description"
+          },
+          "confirm": {
+            "type": "boolean",
+            "description": "Save and apply. Without it the call only shows the change, before and after",
+            "default": false
           }
         },
         "required": [
@@ -370,13 +449,13 @@
       ],
       "calls": {
         "unconfigured": {
-          "error": "MCP error -32602: MCP error -32602: nat_delete_port_forward was not run: uuid is required. It takes: uuid."
+          "error": "MCP error -32602: MCP error -32602: nat_delete_port_forward was not run: uuid is required. It takes: uuid, confirm."
         },
         "readOnly": {
           "error": "MCP error -32600: MCP error -32600: Tool 'nat_delete_port_forward' is unavailable: server is running in read-only mode (OPNSENSE_READ_ONLY=true)."
         },
         "dryRun": {
-          "error": "MCP error -32602: MCP error -32602: nat_delete_port_forward was not run: uuid is required. It takes: uuid."
+          "error": "MCP error -32602: MCP error -32602: nat_delete_port_forward was not run: uuid is required. It takes: uuid, confirm."
         }
       }
     },
@@ -406,10 +485,16 @@
     },
     {
       "name": "nat_apply_changes",
-      "description": "Apply NAT configuration changes",
+      "description": "Apply NAT configuration changes. Shows the change first; confirm=true applies it.",
       "inputSchema": {
         "type": "object",
-        "properties": {}
+        "properties": {
+          "confirm": {
+            "type": "boolean",
+            "description": "Save and apply. Without it the call only shows the change, before and after",
+            "default": false
+          }
+        }
       },
       "writes": "firewall",
       "requires": {},
@@ -428,7 +513,7 @@
           "content": [
             {
               "type": "text",
-              "text": "DRY RUN: nothing was sent to the firewall. Would have: NAT configuration changes applied"
+              "text": "DRY RUN: nothing was sent to the firewall.\n{\n  \"preview\": true,\n  \"action\": \"apply the saved NAT and firewall rules\",\n  \"effect\": \"Applying reloads the firewall rules: the change is live at once, and nothing undoes it automatically. It also activates changes that someone else saved but did not apply.\",\n  \"next\": \"Nothing was changed. To save and apply this, call again with the same arguments and confirm=true.\"\n}"
             }
           ]
         }

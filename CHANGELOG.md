@@ -11,9 +11,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - dnsmasq DHCP (OPNsense 25.1.6 and later): `list_`, `create_`, `update_` and `delete_dnsmasq_reservation` and `_range`, `list_dnsmasq_options` and `list_dnsmasq_tags`, in the new feature `dnsmasq`. An update sends only the fields given, so a row with IPv4, IPv6 and a DUID keeps the rest.
 - Unbound host overrides: `list_`, `create_`, `update_` and `delete_unbound_host_override`, in the new feature `dns-overrides`, which `dns-admin` includes.
 - These write tools only show the change, before and after, until they are called with `confirm`.
-- `create_firewall_rule` takes `log`.
+- `create_firewall_rule` takes `log`; `update_firewall_rule` takes `action` and `protocol`, and refuses a protocol that does not fit the ports or other settings of the rule.
+- `nat_create_port_forward` takes `source_net`, `source_not`, `source_port`, `destination_net`, `destination_not`, `ipprotocol`, `log`, `nat_reflection` and `filter_rule`, which can have OPNsense pass the traffic. The interface can be given by description, and an IPv6 target makes an IPv6 forward. `nat_list_port_forwards` shows the address family, logging, reflection and filter rule.
+
+### Changed
+- **The tools that change firewall rules, NAT and stored aliases only show the change until they are called with `confirm`**, like those for dnsmasq and host overrides: the entry before and after, with warnings, such as a port forward without a rule that passes its traffic. The writes are held back in the API client and the SSH executor, not in each tool. `alias_table_*` and macros still act at once.
+- `ssh_batch_execute` says how many commands returned non-zero instead of "Batch Execution Failed": `grep` without a match did not fail.
 
 ### Fixed
+- `list_firewall_rule_order` with `interface` left out the interface's own rules when it was given by identifier (`opt1`), and included every floating and group rule. It now takes an identifier or description, returns the rules that apply to that interface (its own, floating ones that include it, those of its groups, WireGuard and OpenVPN included), and refuses an unknown name. `position` is the place among all rules, also in a filtered list.
 - A request field named `constructor`, which a dnsmasq range has, was dropped before it was sent: axios removes such keys from objects.
 
 ## [1.4.2] - 2026-12-22

@@ -7,7 +7,8 @@
 import { OPNSenseAPIClient } from '../../api/client.js';
 import SSHExecutor, { sshConfigured } from '../ssh/executor.js';
 import { logger } from '../../utils/logger.js';
-import { NatApiResource, ApiNatMode } from './nat-api.js';
+import type { PlannedRequest } from '../../utils/preview.js';
+import { NatApiResource, type ApiNatMode, type ApiPortForward, type NewPortForward } from './nat-api.js';
 import { LegacyNat, LegacyOutbound, LegacyPortForward, ModelOutbound } from './nat-legacy.js';
 
 // NAT Rule Types
@@ -54,6 +55,9 @@ export interface PortForwardRule {
   associated_rule?: string;      // Associated filter rule
   nosync?: string;               // Disable state sync
   log?: string;                  // Enable logging
+  ipprotocol?: string;           // Address family (API only)
+  nat_reflection?: string;       // 'default', 'enable' or 'disable' (API only)
+  filter_rule?: string;          // 'none', 'rule' or 'pass' (API only)
   legacy?: boolean;              // kept in config.xml (before 26.1); uuid is "#<n>"
 }
 
@@ -253,35 +257,63 @@ export class NATResource {
   /** Port forwards: the d_nat API from 26.1, config.xml before. */
   async listPortForwards(): Promise<PortForwardRule[]> {
     if (await this.api.has('d_nat')) {
-      return (await this.api.listPortForwards()).map(r => ({
-        uuid: r.uuid, enabled: r.enabled ? '1' : '0', interface: r.interface, protocol: r.protocol,
-        source_net: r.source_not ? `!${r.source_net}` : r.source_net, source_port: r.source_port,
-        destination_net: r.destination_not ? `!${r.destination_net}` : r.destination_net,
-        destination_port: r.destination_port, target: r.target, local_port: r.local_port,
-        description: r.description, ...(r.automatic ? { automatic: true } : {}), ...(r.nordr ? { nordr: true } : {}),
-      } as PortForwardRule));
+      return (await this.api.listPortForwards()).map(NATResource.fromApiPortForward);
     }
     return (await this.legacy.read()).portForwards.map(NATResource.fromLegacyPortForward);
   }
 
+  private static fromApiPortForward(r: ApiPortForward): PortForwardRule {
+    return {
+      uuid: r.uuid, enabled: r.enabled ? '1' : '0', interface: r.interface, ipprotocol: r.ipprotocol, protocol: r.protocol,
+      source_net: r.source_not ? `!${r.source_net}` : r.source_net, source_port: r.source_port,
+      destination_net: r.destination_not ? `!${r.destination_net}` : r.destination_net,
+      destination_port: r.destination_port, target: r.target, local_port: r.local_port,
+      log: r.log ? '1' : '0', nat_reflection: r.reflection,
+      // What OPNsense adds by itself has its own way past the filter.
+      ...(r.automatic ? {} : { filter_rule: r.filter_rule }),
+      description: r.description, ...(r.automatic ? { automatic: true } : {}), ...(r.nordr ? { nordr: true } : {}),
+    } as PortForwardRule;
+  }
+
+  /** The rule that held-back requests delete, as listed; `wanted` is what the caller called it. */
+  async plannedDelete(planned: PlannedRequest[], family: 'source_nat' | 'd_nat', wanted: string): Promise<OutboundNATRule | PortForwardRule> {
+    const uuid = /\/del_rule\/([^/]+)$/.exec(planned[0].path)?.[1];
+    const rules: Array<OutboundNATRule | PortForwardRule> = family === 'd_nat' ? await this.listPortForwards() : await this.listOutboundRules();
+    const hit = rules.find(r => uuid ? r.uuid === uuid : r.uuid === wanted || r.description === wanted);
+    if (!hit) throw new Error(`No ${family === 'd_nat' ? 'port forward' : 'outbound NAT rule'} ${wanted} is listed`);
+    return hit;
+  }
+
+  /** The port forward that a held-back request creates, in the form listPortForwards gives; null for the SSH helper. */
+  static plannedPortForward(planned: PlannedRequest[]): PortForwardRule | null {
+    const rule = planned[0].data?.rule;
+    if (!rule) return null;
+    const row = Object.fromEntries(Object.entries<any>(rule).flatMap(([k, v]) =>
+      v && typeof v === 'object' ? Object.entries(v).map(([inner, x]) => [`${k}.${inner}`, x]) : [[k, v]]));
+    const { uuid: _uuid, ...shown } = NATResource.fromApiPortForward({ ...NatApiResource.toPortForward(row), automatic: false });
+    return shown;
+  }
+
   /** Create a port forward: the d_nat API from 26.1, SSH before (a description is required there). */
-  async createPortForward(rule: PortForwardRule): Promise<{ uuid: string; success: boolean }> {
+  async createPortForward(rule: NewPortForward): Promise<{ uuid: string; success: boolean }> {
     if (await this.api.has('d_nat')) {
-      const res = await this.api.addPortForward({
-        interface: String(rule.interface), protocol: String(rule.protocol),
-        destination_port: String(rule.destination_port), target: String(rule.target),
-        local_port: rule.local_port, destination_net: rule.destination_net, source_net: rule.source_net,
-        description: rule.description, enabled: rule.enabled !== '0',
-      });
+      const res = await this.api.addPortForward(rule);
       return { uuid: res.dryRun ? '(dry run: nothing created)' : String(res.uuid), success: true };
     }
+    // The SSH helper writes an IPv4 forward that passes its own traffic, and nothing else.
+    const unsupported = [
+      rule.source_not && 'source_not', rule.source_port && 'source_port', rule.destination_not && 'destination_not',
+      rule.ipprotocol && rule.ipprotocol !== 'inet' && 'ipprotocol', rule.reflection && rule.reflection !== 'default' && 'nat_reflection',
+      rule.filter_rule && rule.filter_rule !== 'pass' && 'filter_rule',
+    ].filter(Boolean);
+    if (unsupported.length) throw new Error(`${unsupported.join(', ')}: needs OPNsense 26.1. Before that a port forward is IPv4 and passes its own traffic (filter_rule "pass")`);
     const res = await this.legacy.write({
-      op: 'add_pf', interface: String(rule.interface || 'wan'), protocol: String(rule.protocol || 'tcp'),
-      destination_port: String(rule.destination_port), target: String(rule.target),
-      local_port: rule.local_port || String(rule.destination_port),
+      op: 'add_pf', interface: rule.interface || 'wan', protocol: rule.protocol || 'tcp',
+      destination_port: rule.destination_port, target: rule.target,
+      local_port: rule.local_port || rule.destination_port,
       ...(rule.destination_net ? { destination: rule.destination_net } : {}),
       ...(rule.source_net ? { source: rule.source_net } : {}),
-      descr: String(rule.description ?? ''), disabled: rule.enabled === '0', log: rule.log === '1',
+      descr: rule.description ?? '', disabled: rule.enabled === false, log: rule.log === true,
     }, 'Creating a port forward');
     return { uuid: res.dryRun ? '(dry run: nothing created)' : String(res.id), success: true };
   }

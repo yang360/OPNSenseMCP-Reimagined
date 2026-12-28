@@ -10,7 +10,10 @@
 //
 // NATResource uses this when the firewall has the endpoint and falls back to
 // SSH + config.xml only when it does not.
+import { isIP } from 'node:net';
 import { OPNSenseAPIClient, OPNSenseAPIError } from '../../api/client.js';
+import { customInterfaceNames } from '../../utils/interface-mapper.js';
+import { choose } from './rule.js';
 
 export type NatFamily = 'source_nat' | 'd_nat' | 'one_to_one' | 'npt';
 export type ApiNatMode = 'automatic' | 'hybrid' | 'advanced' | 'disabled';
@@ -53,8 +56,40 @@ export interface ApiPortForward {
   destination_not: boolean;
   target: string;
   local_port: string;
+  log: boolean;
+  reflection: NatReflection;
+  filter_rule: FilterRule;
   description: string;
 }
+
+/** Whether inside hosts reach the forward through the outside address; default is the firewall's own setting. */
+export type NatReflection = 'default' | 'enable' | 'disable';
+/** How the forwarded traffic gets past the filter: not by itself, by an automatic rule, or past all rules. */
+export type FilterRule = 'none' | 'rule' | 'pass';
+
+/** A port forward to create. */
+export interface NewPortForward {
+  interface: string;
+  protocol: string;
+  destination_port: string;
+  target: string;
+  local_port?: string;
+  source_net?: string;
+  source_not?: boolean;
+  source_port?: string;
+  destination_net?: string;
+  destination_not?: boolean;
+  ipprotocol?: string;
+  log?: boolean;
+  reflection?: NatReflection;
+  filter_rule?: FilterRule;
+  description?: string;
+  enabled?: boolean;
+}
+
+/** Address family of a literal address or network; null for an alias or a name such as "wanip". */
+const familyOf = (net: string | undefined): 'inet' | 'inet6' | null =>
+  ({ 4: 'inet', 6: 'inet6' } as const)[isIP(String(net ?? '').split('/')[0]) as 4 | 6] ?? null;
 
 const flag = (v: unknown) => String(v ?? '') === '1';
 const str = (v: unknown) => (v === undefined || v === null ? '' : String(v));
@@ -122,6 +157,9 @@ export class NatApiResource {
       destination_not: flag(r['destination.not']),
       target: str(r.target),
       local_port: str(r['local-port']),
+      log: flag(r.log),
+      reflection: ({ purenat: 'enable', enable: 'enable', disable: 'disable' } as const)[str(r.natreflection) as 'purenat'] ?? 'default',
+      filter_rule: ({ pass: 'pass', rule: 'rule' } as const)[str(r.pass) as 'pass'] ?? 'none',
       description: str(r.descr),
     };
   }
@@ -182,23 +220,38 @@ export class NatApiResource {
     return this.add('source_nat', body);
   }
 
-  async addPortForward(rule: {
-    interface: string; protocol: string; destination_port: string; target: string;
-    local_port?: string; destination_net?: string; source_net?: string;
-    ipprotocol?: string; description?: string; enabled?: boolean; log?: boolean;
-  }): Promise<{ uuid: string | null; dryRun: boolean }> {
+  /** Interface names as OPNsense stores them; as given when the choices cannot be read, so that OPNsense checks them. */
+  private async interfaces(names: string): Promise<string[]> {
+    const custom = customInterfaceNames();
+    const list = names.split(',').map(n => n.trim()).filter(Boolean).map(n => custom[n] ?? custom[n.toLowerCase()] ?? n);
+    const form: any = await this.client.get('/firewall/d_nat/get_rule').catch(() => null);
+    const options = form?.rule?.interface;
+    return options && Object.keys(options).length ? [...new Set(list.map(n => choose('interface', n, options)))] : list;
+  }
+
+  async addPortForward(rule: NewPortForward): Promise<{ uuid: string | null; dryRun: boolean }> {
+    const interfaces = await this.interfaces(rule.interface);
+    if (!rule.destination_net && (interfaces.length !== 1 || !/^(wan|lan|opt\d+)$/i.test(interfaces[0]))) {
+      throw new Error(`destination_net is required: "${rule.interface}" is not one interface with an address of its own`);
+    }
+    const addresses = [rule.target, rule.source_net, rule.destination_net];
+    const family = rule.ipprotocol ?? addresses.map(familyOf).find(Boolean) ?? 'inet';
+    const wrong = family === 'inet46' ? undefined : addresses.find(a => familyOf(a) && familyOf(a) !== family);
+    if (wrong) throw new Error(`${wrong} is not ${family === 'inet6' ? 'an IPv6' : 'an IPv4'} address, but the port forward is for ${family}. Use addresses of one family, and ipprotocol to match`);
     const body = {
       rule: {
         disabled: rule.enabled === false ? '1' : '0',
-        interface: rule.interface,
-        ipprotocol: rule.ipprotocol ?? 'inet',
+        interface: interfaces.join(','),
+        ipprotocol: family,
         protocol: rule.protocol,
-        source: { network: rule.source_net ?? 'any' },
+        source: { network: rule.source_net || 'any', ...(rule.source_not ? { not: '1' } : {}), ...(rule.source_port ? { port: rule.source_port } : {}) },
         // "<interface>ip" is OPNsense's name for "this interface's address".
-        destination: { network: rule.destination_net ?? `${rule.interface}ip`, port: rule.destination_port },
+        destination: { network: rule.destination_net || `${interfaces[0]}ip`, ...(rule.destination_not ? { not: '1' } : {}), port: rule.destination_port },
         target: rule.target,
         'local-port': rule.local_port ?? rule.destination_port,
         log: rule.log ? '1' : '0',
+        ...(rule.reflection && rule.reflection !== 'default' ? { natreflection: rule.reflection === 'enable' ? 'purenat' : 'disable' } : {}),
+        ...(rule.filter_rule && rule.filter_rule !== 'none' ? { pass: rule.filter_rule } : {}),
         descr: rule.description ?? '',
       },
     };

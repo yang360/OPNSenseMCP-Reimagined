@@ -2,6 +2,7 @@
 // Copyright (c) 2026 yang360
 
 import { isDryRunResponse, type OPNSenseAPIClient } from '../../api/client.js';
+import { PREVIEW_NEXT } from '../../utils/preview.js';
 
 /** A change to one stored item, worked out but not sent yet. */
 export interface PlannedChange<V> {
@@ -38,7 +39,7 @@ export async function previewOrApply<V extends { uuid: string }>(
   if (!confirm) {
     return {
       preview: true, ...shown, effect: service.effect,
-      next: 'Nothing was changed. To save and apply this, call again with the same arguments and confirm=true.',
+      next: PREVIEW_NEXT,
     };
   }
 

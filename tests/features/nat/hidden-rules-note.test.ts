@@ -46,14 +46,14 @@ describe.each(['automatic', 'disabled'])('manual outbound rules hidden in %s mod
   });
   it('nat_delete_outbound_rule by description says why, and asks for the uuid', async () => {
     const fw = firewall(mode, false);
-    const text = await fw.text('nat_delete_outbound_rule', { description: 'my rule' });
+    const text = await fw.text('nat_delete_outbound_rule', { confirm: true, description: 'my rule' });
     expect(text).toMatch(PRIVILEGE);
     expect(text).toMatch(/uuid/);
     expect(text).not.toContain('No outbound NAT rules described');
     expect(fw.requests.some(r => r.path.includes('/del_rule/'))).toBe(false);
   });
   it('deleting by uuid still works', async () => {
-    expect(await firewall(mode, false).text('nat_delete_outbound_rule', { uuid: UUID })).toContain('Deleted');
+    expect(await firewall(mode, false).text('nat_delete_outbound_rule', { confirm: true, uuid: UUID })).toContain('Deleted');
   });
 });
 
@@ -63,6 +63,6 @@ describe('no note when nothing is missing', () => {
       const fw = firewall(mode, readable);
       expect((await fw.call('nat_list_outbound')).content).toHaveLength(1);
       expect(await all(fw, 'nat_analyze_config')).not.toContain('could not be listed');
-      if (!readable) expect(await fw.text('nat_delete_outbound_rule', { description: 'my rule' })).toContain('No outbound NAT rules described');
+      if (!readable) expect(await fw.text('nat_delete_outbound_rule', { confirm: true, description: 'my rule' })).toContain('No outbound NAT rules described');
     });
 });

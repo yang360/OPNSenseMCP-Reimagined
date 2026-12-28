@@ -62,7 +62,7 @@ beforeEach(() => { bodies = {}; });
 
 async function call(name: string, args: Record<string, unknown>): Promise<string> {
   try {
-    const r = await client.callTool({ name, arguments: args }) as { content: Array<{ text: string }> };
+    const r = await client.callTool({ name, arguments: { confirm: true, ...args } }) as { content: Array<{ text: string }> };
     return r.content[0].text;
   } catch (e) {
     return (e as Error).message;

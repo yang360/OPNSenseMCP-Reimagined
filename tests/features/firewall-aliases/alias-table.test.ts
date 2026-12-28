@@ -71,7 +71,7 @@ describe('alias table tools', () => {
 describe('create_firewall_alias', () => {
   it('creates an external alias without entries', async () => {
     const h = featureHarness(aliases, { api: { 'POST /firewall/alias/addItem': { result: 'saved', uuid: UUID }, 'POST /firewall/alias/reconfigure': { status: 'ok' } } });
-    expect(await h.text('create_firewall_alias', { name: 'quarantine', type: 'external' })).toContain(`uuid ${UUID}`);
+    expect(await h.text('create_firewall_alias', { confirm: true, name: 'quarantine', type: 'external' })).toContain(`uuid ${UUID}`);
     expect(h.requests.find(r => r.path === '/firewall/alias/addItem')?.body).toMatchObject({ alias: { name: 'quarantine', type: 'external', content: '' } });
   });
 });
