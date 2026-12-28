@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- dnsmasq DHCP (OPNsense 25.1.6 and later): `list_`, `create_`, `update_` and `delete_dnsmasq_reservation` and `_range`, `list_dnsmasq_options` and `list_dnsmasq_tags`, in the new feature `dnsmasq`. An update sends only the fields given, so a row with IPv4, IPv6 and a DUID keeps the rest.
+- Unbound host overrides: `list_`, `create_`, `update_` and `delete_unbound_host_override`, in the new feature `dns-overrides`, which `dns-admin` includes.
+- These write tools only show the change, before and after, until they are called with `confirm`.
+- `create_firewall_rule` takes `log`.
+
+### Fixed
+- A request field named `constructor`, which a dnsmasq range has, was dropped before it was sent: axios removes such keys from objects.
+
 ## [1.4.2] - 2026-12-22
 
 Bug and security fixes only.

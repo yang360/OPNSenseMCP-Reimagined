@@ -68,7 +68,7 @@ describe('built-in roles', () => {
 
   it('an area role reaches no other feature', () => {
     const features = new Set(TOOLS.filter(t => role('dns-admin').permits(t.feature.name, t.level)).map(t => t.feature.name));
-    expect([...features]).toEqual(['dns']);
+    expect([...features]).toEqual(['dns', 'dns-overrides']);
     expect([...MCP_RESOURCES.values()].filter(r => role('dns-admin').permits(r.feature.name, r.level ?? 'read')).map(r => r.uri)).toEqual(['opnsense://dns/blocklist']);
   });
 

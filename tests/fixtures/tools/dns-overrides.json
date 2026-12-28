@@ -1,0 +1,247 @@
+{
+  "tools": [
+    {
+      "name": "list_unbound_host_overrides",
+      "description": "List Unbound host overrides: the A, AAAA, MX and TXT records the firewall answers itself",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "search": {
+            "type": "string",
+            "description": "Only entries with all these words, in any field"
+          }
+        }
+      },
+      "writes": "none",
+      "requires": {
+        "minVersion": "22.1.5"
+      },
+      "hidden": [],
+      "calls": {
+        "unconfigured": {
+          "error": "MCP error -32603: MCP error -32603: OPNsense client not initialized. Use configure tool first."
+        },
+        "readOnly": {
+          "error": "MCP error -32603: MCP error -32603: OPNsense client not initialized. Use configure tool first."
+        },
+        "dryRun": {
+          "error": "MCP error -32603: MCP error -32603: list_unbound_host_overrides failed: unexpected answer to the search for host overrides"
+        }
+      }
+    },
+    {
+      "name": "create_unbound_host_override",
+      "description": "Add an Unbound host override (a local DNS record). Refuses one that exists; warns when the name has other records. Shows the change first; confirm=true applies it.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "hostname": {
+            "type": "string",
+            "description": "Host part, * for a wildcard; empty for the domain itself"
+          },
+          "domain": {
+            "type": "string",
+            "description": "Domain, e.g. example.net"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "A",
+              "AAAA",
+              "MX",
+              "TXT"
+            ],
+            "description": "Record type. New ones default to A, or AAAA for an IPv6 address"
+          },
+          "ip": {
+            "type": "string",
+            "description": "Address (A and AAAA)"
+          },
+          "mx": {
+            "type": "string",
+            "description": "Mail server (MX)"
+          },
+          "mxPriority": {
+            "type": "number",
+            "description": "Priority (MX)"
+          },
+          "txt": {
+            "type": "string",
+            "description": "Text (TXT)"
+          },
+          "ttl": {
+            "type": "number",
+            "description": "Time to live in seconds (recent releases)"
+          },
+          "addPtr": {
+            "type": "boolean",
+            "description": "Also answer the reverse lookup (recent releases). New ones default to true"
+          },
+          "description": {
+            "type": "string",
+            "description": "Description"
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "Whether Unbound answers with it. New ones default to true"
+          },
+          "confirm": {
+            "type": "boolean",
+            "description": "Save and apply. Without it the call only shows the change, before and after",
+            "default": false
+          }
+        },
+        "required": [
+          "domain"
+        ]
+      },
+      "writes": "firewall",
+      "requires": {
+        "minVersion": "22.1.5"
+      },
+      "hidden": [
+        "readOnly"
+      ],
+      "calls": {
+        "unconfigured": {
+          "error": "MCP error -32602: MCP error -32602: create_unbound_host_override was not run: domain is required. It takes: hostname, domain, type, ip, mx, mxPriority, txt, ttl, addPtr, description, enabled, confirm."
+        },
+        "readOnly": {
+          "error": "MCP error -32600: MCP error -32600: Tool 'create_unbound_host_override' is unavailable: server is running in read-only mode (OPNSENSE_READ_ONLY=true)."
+        },
+        "dryRun": {
+          "error": "MCP error -32602: MCP error -32602: create_unbound_host_override was not run: domain is required. It takes: hostname, domain, type, ip, mx, mxPriority, txt, ttl, addPtr, description, enabled, confirm."
+        }
+      }
+    },
+    {
+      "name": "update_unbound_host_override",
+      "description": "Change, enable or disable an Unbound host override. Fields left out stay as they are. Shows the change first; confirm=true applies it.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "override": {
+            "type": "string",
+            "description": "Override uuid, or its full name when only one record has it"
+          },
+          "hostname": {
+            "type": "string",
+            "description": "Host part, * for a wildcard; empty for the domain itself"
+          },
+          "domain": {
+            "type": "string",
+            "description": "Domain, e.g. example.net"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "A",
+              "AAAA",
+              "MX",
+              "TXT"
+            ],
+            "description": "Record type. New ones default to A, or AAAA for an IPv6 address"
+          },
+          "ip": {
+            "type": "string",
+            "description": "Address (A and AAAA)"
+          },
+          "mx": {
+            "type": "string",
+            "description": "Mail server (MX)"
+          },
+          "mxPriority": {
+            "type": "number",
+            "description": "Priority (MX)"
+          },
+          "txt": {
+            "type": "string",
+            "description": "Text (TXT)"
+          },
+          "ttl": {
+            "type": "number",
+            "description": "Time to live in seconds (recent releases)"
+          },
+          "addPtr": {
+            "type": "boolean",
+            "description": "Also answer the reverse lookup (recent releases). New ones default to true"
+          },
+          "description": {
+            "type": "string",
+            "description": "Description"
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "Whether Unbound answers with it. New ones default to true"
+          },
+          "confirm": {
+            "type": "boolean",
+            "description": "Save and apply. Without it the call only shows the change, before and after",
+            "default": false
+          }
+        },
+        "required": [
+          "override"
+        ]
+      },
+      "writes": "firewall",
+      "requires": {
+        "minVersion": "22.1.5"
+      },
+      "hidden": [
+        "readOnly"
+      ],
+      "calls": {
+        "unconfigured": {
+          "error": "MCP error -32602: MCP error -32602: update_unbound_host_override was not run: override is required. It takes: override, hostname, domain, type, ip, mx, mxPriority, txt, ttl, addPtr, description, enabled, confirm."
+        },
+        "readOnly": {
+          "error": "MCP error -32600: MCP error -32600: Tool 'update_unbound_host_override' is unavailable: server is running in read-only mode (OPNSENSE_READ_ONLY=true)."
+        },
+        "dryRun": {
+          "error": "MCP error -32602: MCP error -32602: update_unbound_host_override was not run: override is required. It takes: override, hostname, domain, type, ip, mx, mxPriority, txt, ttl, addPtr, description, enabled, confirm."
+        }
+      }
+    },
+    {
+      "name": "delete_unbound_host_override",
+      "description": "Delete an Unbound host override and its aliases. Shows it first; confirm=true deletes it.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "override": {
+            "type": "string",
+            "description": "Override uuid, or its full name when only one record has it"
+          },
+          "confirm": {
+            "type": "boolean",
+            "description": "Save and apply. Without it the call only shows the change, before and after",
+            "default": false
+          }
+        },
+        "required": [
+          "override"
+        ]
+      },
+      "writes": "firewall",
+      "requires": {
+        "minVersion": "22.1.5"
+      },
+      "hidden": [
+        "readOnly"
+      ],
+      "calls": {
+        "unconfigured": {
+          "error": "MCP error -32602: MCP error -32602: delete_unbound_host_override was not run: override is required. It takes: override, confirm."
+        },
+        "readOnly": {
+          "error": "MCP error -32600: MCP error -32600: Tool 'delete_unbound_host_override' is unavailable: server is running in read-only mode (OPNSENSE_READ_ONLY=true)."
+        },
+        "dryRun": {
+          "error": "MCP error -32602: MCP error -32602: delete_unbound_host_override was not run: override is required. It takes: override, confirm."
+        }
+      }
+    }
+  ],
+  "resources": []
+}

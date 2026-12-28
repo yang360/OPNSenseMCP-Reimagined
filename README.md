@@ -116,6 +116,8 @@ Four MCP prompts walk the agent through common jobs using the tools above:
 
 ### 📊 Additional Capabilities
 - Kea DHCP leases, subnets and static reservations
+- dnsmasq DHCP reservations and ranges, options and tags; every change is shown first and applied on `confirm`
+- Unbound host overrides: A, AAAA, MX and TXT records, shown first and applied on `confirm`
 - DNS blocklist configuration, including the DNSBL allowlist, recorded DNS queries and statistics, and a blocklist test
 - HAProxy load balancer (plugin) and ACME certificates (plugin)
 - Monit services, tests and alerts
@@ -160,8 +162,10 @@ Every tool on every supported release:
 | **Devices (ARP and DHCP)**, other tools | ✅ | ✅ | ✅ | ✅ |
 | Devices (ARP and DHCP): `list_discovered_hosts` | — | 25.7.11+ | ✅ | ✅ |
 | **DHCP (Kea)** | ✅ | ✅ | ✅ | ✅ |
+| **DHCP (dnsmasq)** | 25.1.6+ | ✅ | ✅ | ✅ |
 | **DNS blocklist**, other tools | ✅ | ✅ | ✅ | ✅ |
 | DNS blocklist: `test_dns_blocklist`, `list_dnsbl_policies`, `update_dnsbl_allowlist`, `add_dnsbl_subscription`, `remove_dnsbl_subscription`, `update_dnsbl_subscription` | — | 25.7.8+ | ✅ | ✅ |
+| **DNS host overrides (Unbound)** | ✅ | ✅ | ✅ | ✅ |
 | **Gateways and routing**, other tools | ✅ | ✅ | ✅ | ✅ |
 | Gateways and routing: `list_gateway_groups`, `create_gateway_group`, `update_gateway_group`, `delete_gateway_group` | — | — | — | ✅ |
 | **Status and diagnostics** | ✅ | ✅ | ✅ | ✅ |

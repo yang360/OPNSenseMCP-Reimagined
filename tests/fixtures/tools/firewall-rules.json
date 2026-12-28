@@ -166,6 +166,11 @@
             },
             "description": "Names of existing categories; see list_firewall_categories"
           },
+          "log": {
+            "type": "boolean",
+            "description": "Log packets that match this rule",
+            "default": false
+          },
           "enabled": {
             "type": "boolean",
             "description": "Enable rule",
@@ -190,13 +195,13 @@
       ],
       "calls": {
         "unconfigured": {
-          "error": "MCP error -32602: MCP error -32602: create_firewall_rule was not run: action is required; direction is required; protocol is required; source is required; destination is required. It takes: action, interface, floating, direction, quick, sequence, ipprotocol, protocol, source, sourcePort, sourceNot, destination, destinationNot, destinationPort, description, categories, enabled."
+          "error": "MCP error -32602: MCP error -32602: create_firewall_rule was not run: action is required; direction is required; protocol is required; source is required; destination is required. It takes: action, interface, floating, direction, quick, sequence, ipprotocol, protocol, source, sourcePort, sourceNot, destination, destinationNot, destinationPort, description, categories, log, enabled."
         },
         "readOnly": {
           "error": "MCP error -32600: MCP error -32600: Tool 'create_firewall_rule' is unavailable: server is running in read-only mode (OPNSENSE_READ_ONLY=true)."
         },
         "dryRun": {
-          "error": "MCP error -32602: MCP error -32602: create_firewall_rule was not run: action is required; direction is required; protocol is required; source is required; destination is required. It takes: action, interface, floating, direction, quick, sequence, ipprotocol, protocol, source, sourcePort, sourceNot, destination, destinationNot, destinationPort, description, categories, enabled."
+          "error": "MCP error -32602: MCP error -32602: create_firewall_rule was not run: action is required; direction is required; protocol is required; source is required; destination is required. It takes: action, interface, floating, direction, quick, sequence, ipprotocol, protocol, source, sourcePort, sourceNot, destination, destinationNot, destinationPort, description, categories, log, enabled."
         }
       }
     },

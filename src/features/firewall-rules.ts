@@ -170,6 +170,7 @@ export default defineFeature({
           destinationPort: { type: 'string', description: 'Destination port (for TCP/UDP)' },
           description: { type: 'string', description: 'Rule description' },
           categories: { type: 'array', items: { type: 'string' }, description: 'Names of existing categories; see list_firewall_categories' },
+          log: { type: 'boolean', description: 'Log packets that match this rule', default: false },
           enabled: { type: 'boolean', description: 'Enable rule', default: true }
         },
         required: ['action', 'direction', 'protocol', 'source', 'destination']
@@ -207,6 +208,7 @@ export default defineFeature({
             destination_net: args.destination as string,
             destination_not: args.destinationNot === undefined ? '0' : strictFlag(args.destinationNot, 'destinationNot'),
             destination_port: args.destinationPort as string || '',
+            log: args.log === undefined ? '0' : strictFlag(args.log, 'log'),
             description: args.description as string || ''
           });
 

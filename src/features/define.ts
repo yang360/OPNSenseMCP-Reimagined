@@ -128,6 +128,11 @@ export function required(args: Record<string, unknown>, name: string): string {
   return value as string;
 }
 
+/** The arguments in `names` that were given, so a field that was left out can be told from an empty one. */
+export function given<T extends object>(args: Record<string, unknown>, names: readonly string[]): T {
+  return Object.fromEntries(names.filter(n => args[n] !== undefined).map(n => [n, args[n]])) as T;
+}
+
 /** An `opnsense://` resource: what a client can read without calling a tool. Answered as JSON. */
 export interface FeatureMcpResource<R> {
   uri: string;

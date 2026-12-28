@@ -20,7 +20,9 @@ import interfaces from './interfaces.js';
 import vlans from './vlans.js';
 import devices from './devices.js';
 import dhcp from './dhcp.js';
+import dnsmasq from './dnsmasq.js';
 import dns from './dns.js';
+import dnsOverrides from './dns-overrides.js';
 import routing from './routing.js';
 import diagnostics from './diagnostics.js';
 import vpn from './vpn.js';
@@ -46,7 +48,9 @@ export const FEATURES: readonly Feature[] = [
   vlans,
   devices,
   dhcp,
+  dnsmasq,
   dns,
+  dnsOverrides,
   routing,
   diagnostics,
   vpn,

@@ -311,7 +311,9 @@ also needs "Lobby: Dashboard", which lets the server read the OPNsense version.
 | `vlans` | Interfaces: VLAN |  |  |
 | `devices` | Diagnostics: ARP Table<br>Interfaces: VLAN<br>Services: DHCP: Kea(v4)<br>Services: Dnsmasq DNS/DHCP: Settings<br>Services: ISC DHCPv4: Leases<br>Interfaces: Hostwatch |  | As for `dhcp`, only the privilege of the DHCP server you run is needed. "Interfaces: Hostwatch" exists from 25.7.11 on |
 | `dhcp` | Services: DHCP: Kea(v4)<br>Services: Dnsmasq DNS/DHCP: Settings<br>Services: ISC DHCPv4: Leases |  | Only the privilege of the DHCP server you run is needed: Kea, Dnsmasq or ISC |
+| `dnsmasq` | Services: Dnsmasq DNS/DHCP: Settings |  |  |
 | `dns` | Services: Unbound<br>Status: DNS Overview<br>Diagnostics: Network Insight |  |  |
+| `dns-overrides` | Services: Unbound |  |  |
 | `routing` | System: Gateways<br>System: Gateway Groups<br>Diagnostics: Routing tables |  | `delete_route` needs "All pages" |
 | `diagnostics` | Diagnostics: Ping<br>Diagnostics: Traceroute<br>System: Gateways<br>VPN: WireGuard: Configuration<br>VPN: WireGuard: Status<br>Diagnostics: Test Port<br>Reporting: Traffic |  | A read-only user gets "VPN: WireGuard: Status" (25.7 and later) instead of "VPN: WireGuard: Configuration", which can read the private keys: `get_wireguard_status` then shows the tunnels only |
 | `vpn` | Status: OpenVPN<br>Status: IPsec |  |  |

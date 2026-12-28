@@ -50,7 +50,9 @@ export const FEATURES = {
     note: 'Before 26.1 the NAT tools also need "Diagnostics: Configuration History" to read the rules the NAT API does not list; it allows downloading the whole configuration, so the script adds it only with --config-history. Changing port forwards and outbound rules before 26.1 also needs SSH',
   },
   dhcp: { read: ['page-dhcp-kea-v4', 'page-services-dnsforwarder', 'page-status-dhcpleases'], write: [], note: 'Only the privilege of the DHCP server you run is needed: Kea, Dnsmasq or ISC' },
+  dnsmasq: { read: ['page-services-dnsforwarder'], write: [] },
   dns: { read: ['page-services-unbound', 'page-status-dnsoverview', 'page-diagnostics-networkinsight'], write: [] },
+  'dns-overrides': { read: ['page-services-unbound'], write: [] },
   routing: { read: ['page-system-gateways', 'page-system-gatewaygroups', 'page-diagnostics-routingtables'], write: [], note: '`delete_route` needs "All pages"' },
   interfaces: { read: ['page-status-interfaces', 'page-interfaces-assignnetworkports', 'page-interfaces-groups-edit', 'page-interfaces-vlan-edit', 'page-diagnostics-netstat', 'page-status-trafficgraph'], write: [] },
   vlans: { read: ['page-interfaces-vlan-edit'], write: [] },
@@ -226,7 +228,7 @@ export const ROLES = {
   viewer: { features: Object.keys(FEATURES), readOnly: true },
   operator: { features: Object.keys(FEATURES) },
   'firewall-admin': { features: ['firewall-rules', 'firewall-aliases', 'firewall-log', 'nat'], write: true },
-  'dns-admin': { features: ['dns'], write: true },
+  'dns-admin': { features: ['dns', 'dns-overrides'], write: true },
   admin: { features: Object.keys(FEATURES), write: true, configHistory: true },
 };
 

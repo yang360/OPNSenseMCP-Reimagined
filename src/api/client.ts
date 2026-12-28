@@ -584,7 +584,8 @@ export class OPNSenseAPIClient {
     if (guarded) return guarded as unknown as T;
 
     const startTime = Date.now();
-    const response = await this.axios.post(path, data, {
+    // As text: axios drops object keys named `constructor`, and a dnsmasq range has a field called that.
+    const response = await this.axios.post(path, typeof data === 'string' ? data : JSON.stringify(data), {
       headers: {
         'Accept': 'application/json',
         'Content-Type': 'application/json'

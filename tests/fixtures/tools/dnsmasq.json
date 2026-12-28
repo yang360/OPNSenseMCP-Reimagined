@@ -1,0 +1,551 @@
+{
+  "tools": [
+    {
+      "name": "list_dnsmasq_reservations",
+      "description": "List dnsmasq DHCP reservations: addresses, MACs, DUID, hostname, tag. For current leases use list_dhcp_leases.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "search": {
+            "type": "string",
+            "description": "Only entries with all these words, in any field"
+          }
+        }
+      },
+      "writes": "none",
+      "requires": {
+        "minVersion": "25.1.6"
+      },
+      "hidden": [],
+      "calls": {
+        "unconfigured": {
+          "error": "MCP error -32603: MCP error -32603: OPNsense client not initialized. Use configure tool first."
+        },
+        "readOnly": {
+          "error": "MCP error -32603: MCP error -32603: OPNsense client not initialized. Use configure tool first."
+        },
+        "dryRun": {
+          "error": "MCP error -32603: MCP error -32603: list_dnsmasq_reservations failed: unexpected answer from /dnsmasq/settings/search_host"
+        }
+      }
+    },
+    {
+      "name": "create_dnsmasq_reservation",
+      "description": "Reserve an address or hostname for a client in dnsmasq DHCP. Needs mac or clientId, and ip or hostname. Refuses an address or MAC that is already reserved. Shows the change first; confirm=true applies it.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "hostname": {
+            "type": "string",
+            "description": "Hostname, without the domain"
+          },
+          "domain": {
+            "type": "string",
+            "description": "Domain of the host"
+          },
+          "ip": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Addresses: at most one IPv4, and IPv6 ones; a partial IPv6 address such as ::17 takes the prefix of the range"
+          },
+          "mac": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "MAC addresses of the client"
+          },
+          "clientId": {
+            "type": "string",
+            "description": "DHCP client identifier, or the DUID for DHCPv6, as 00:01:... or *"
+          },
+          "tag": {
+            "type": "string",
+            "description": "Tag to set for this client; see list_dnsmasq_tags"
+          },
+          "leaseTime": {
+            "type": "number",
+            "description": "Lease time in seconds"
+          },
+          "ignore": {
+            "type": "boolean",
+            "description": "Do not answer this client at all"
+          },
+          "description": {
+            "type": "string",
+            "description": "Description"
+          },
+          "allowDuplicateMac": {
+            "type": "boolean",
+            "description": "Allow a MAC that has a reservation already, e.g. one card on several VLANs",
+            "default": false
+          },
+          "confirm": {
+            "type": "boolean",
+            "description": "Save and apply. Without it the call only shows the change, before and after",
+            "default": false
+          }
+        }
+      },
+      "writes": "firewall",
+      "requires": {
+        "minVersion": "25.1.6"
+      },
+      "hidden": [
+        "readOnly"
+      ],
+      "calls": {
+        "unconfigured": {
+          "error": "MCP error -32603: MCP error -32603: OPNsense client not initialized. Use configure tool first."
+        },
+        "readOnly": {
+          "error": "MCP error -32600: MCP error -32600: Tool 'create_dnsmasq_reservation' is unavailable: server is running in read-only mode (OPNSENSE_READ_ONLY=true)."
+        },
+        "dryRun": {
+          "error": "MCP error -32603: MCP error -32603: create_dnsmasq_reservation failed: mac or clientId is required"
+        }
+      }
+    },
+    {
+      "name": "update_dnsmasq_reservation",
+      "description": "Change a dnsmasq DHCP reservation. Fields left out stay as they are; an empty one is cleared; ip and mac replace the whole list. Shows the change first; confirm=true applies it.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "reservation": {
+            "type": "string",
+            "description": "Reservation uuid, MAC, reserved IP or hostname"
+          },
+          "hostname": {
+            "type": "string",
+            "description": "Hostname, without the domain"
+          },
+          "domain": {
+            "type": "string",
+            "description": "Domain of the host"
+          },
+          "ip": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Addresses: at most one IPv4, and IPv6 ones; a partial IPv6 address such as ::17 takes the prefix of the range"
+          },
+          "mac": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "MAC addresses of the client"
+          },
+          "clientId": {
+            "type": "string",
+            "description": "DHCP client identifier, or the DUID for DHCPv6, as 00:01:... or *"
+          },
+          "tag": {
+            "type": "string",
+            "description": "Tag to set for this client; see list_dnsmasq_tags"
+          },
+          "leaseTime": {
+            "type": "number",
+            "description": "Lease time in seconds"
+          },
+          "ignore": {
+            "type": "boolean",
+            "description": "Do not answer this client at all"
+          },
+          "description": {
+            "type": "string",
+            "description": "Description"
+          },
+          "allowDuplicateMac": {
+            "type": "boolean",
+            "description": "Allow a MAC that has a reservation already, e.g. one card on several VLANs",
+            "default": false
+          },
+          "confirm": {
+            "type": "boolean",
+            "description": "Save and apply. Without it the call only shows the change, before and after",
+            "default": false
+          }
+        },
+        "required": [
+          "reservation"
+        ]
+      },
+      "writes": "firewall",
+      "requires": {
+        "minVersion": "25.1.6"
+      },
+      "hidden": [
+        "readOnly"
+      ],
+      "calls": {
+        "unconfigured": {
+          "error": "MCP error -32602: MCP error -32602: update_dnsmasq_reservation was not run: reservation is required. It takes: reservation, hostname, domain, ip, mac, clientId, tag, leaseTime, ignore, description, allowDuplicateMac, confirm."
+        },
+        "readOnly": {
+          "error": "MCP error -32600: MCP error -32600: Tool 'update_dnsmasq_reservation' is unavailable: server is running in read-only mode (OPNSENSE_READ_ONLY=true)."
+        },
+        "dryRun": {
+          "error": "MCP error -32602: MCP error -32602: update_dnsmasq_reservation was not run: reservation is required. It takes: reservation, hostname, domain, ip, mac, clientId, tag, leaseTime, ignore, description, allowDuplicateMac, confirm."
+        }
+      }
+    },
+    {
+      "name": "delete_dnsmasq_reservation",
+      "description": "Delete a dnsmasq DHCP reservation. Shows it first; confirm=true deletes it.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "reservation": {
+            "type": "string",
+            "description": "Reservation uuid, MAC, reserved IP or hostname"
+          },
+          "confirm": {
+            "type": "boolean",
+            "description": "Save and apply. Without it the call only shows the change, before and after",
+            "default": false
+          }
+        },
+        "required": [
+          "reservation"
+        ]
+      },
+      "writes": "firewall",
+      "requires": {
+        "minVersion": "25.1.6"
+      },
+      "hidden": [
+        "readOnly"
+      ],
+      "calls": {
+        "unconfigured": {
+          "error": "MCP error -32602: MCP error -32602: delete_dnsmasq_reservation was not run: reservation is required. It takes: reservation, confirm."
+        },
+        "readOnly": {
+          "error": "MCP error -32600: MCP error -32600: Tool 'delete_dnsmasq_reservation' is unavailable: server is running in read-only mode (OPNSENSE_READ_ONLY=true)."
+        },
+        "dryRun": {
+          "error": "MCP error -32602: MCP error -32602: delete_dnsmasq_reservation was not run: reservation is required. It takes: reservation, confirm."
+        }
+      }
+    },
+    {
+      "name": "list_dnsmasq_ranges",
+      "description": "List dnsmasq DHCP ranges, IPv4 and IPv6, with their router advertisement modes",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "search": {
+            "type": "string",
+            "description": "Only entries with all these words, in any field"
+          }
+        }
+      },
+      "writes": "none",
+      "requires": {
+        "minVersion": "25.1.6"
+      },
+      "hidden": [],
+      "calls": {
+        "unconfigured": {
+          "error": "MCP error -32603: MCP error -32603: OPNsense client not initialized. Use configure tool first."
+        },
+        "readOnly": {
+          "error": "MCP error -32603: MCP error -32603: OPNsense client not initialized. Use configure tool first."
+        },
+        "dryRun": {
+          "error": "MCP error -32603: MCP error -32603: list_dnsmasq_ranges failed: unexpected answer from /dnsmasq/settings/search_range"
+        }
+      }
+    },
+    {
+      "name": "create_dnsmasq_range",
+      "description": "Add a dnsmasq DHCP range. Warns when it overlaps another. Shows the change first; confirm=true applies it.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "interface": {
+            "type": "string",
+            "description": "Interface, by id (opt3) or description; empty for any"
+          },
+          "start": {
+            "type": "string",
+            "description": "First address; for IPv6 with constructor6 a partial one such as ::1000"
+          },
+          "end": {
+            "type": "string",
+            "description": "Last address"
+          },
+          "subnetMask": {
+            "type": "string",
+            "description": "IPv4 subnet mask, only for a network the firewall has no address in (25.7 and later)"
+          },
+          "constructor6": {
+            "type": "string",
+            "description": "IPv6: interface whose prefix completes a partial start and end address"
+          },
+          "prefixLength": {
+            "type": "number",
+            "description": "IPv6 prefix length"
+          },
+          "staticOnly": {
+            "type": "boolean",
+            "description": "Only answer clients with a reservation"
+          },
+          "leaseTime": {
+            "type": "number",
+            "description": "Lease time in seconds"
+          },
+          "domain": {
+            "type": "string",
+            "description": "Domain handed to clients of this range"
+          },
+          "raModes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "ra-only",
+                "slaac",
+                "ra-names",
+                "ra-stateless",
+                "ra-advrouter",
+                "off-link"
+              ]
+            },
+            "description": "IPv6 router advertisement modes"
+          },
+          "tag": {
+            "type": "string",
+            "description": "Tag to set for clients of this range; see list_dnsmasq_tags"
+          },
+          "description": {
+            "type": "string",
+            "description": "Description"
+          },
+          "confirm": {
+            "type": "boolean",
+            "description": "Save and apply. Without it the call only shows the change, before and after",
+            "default": false
+          }
+        },
+        "required": [
+          "start"
+        ]
+      },
+      "writes": "firewall",
+      "requires": {
+        "minVersion": "25.1.6"
+      },
+      "hidden": [
+        "readOnly"
+      ],
+      "calls": {
+        "unconfigured": {
+          "error": "MCP error -32602: MCP error -32602: create_dnsmasq_range was not run: start is required. It takes: interface, start, end, subnetMask, constructor6, prefixLength, staticOnly, leaseTime, domain, raModes, tag, description, confirm."
+        },
+        "readOnly": {
+          "error": "MCP error -32600: MCP error -32600: Tool 'create_dnsmasq_range' is unavailable: server is running in read-only mode (OPNSENSE_READ_ONLY=true)."
+        },
+        "dryRun": {
+          "error": "MCP error -32602: MCP error -32602: create_dnsmasq_range was not run: start is required. It takes: interface, start, end, subnetMask, constructor6, prefixLength, staticOnly, leaseTime, domain, raModes, tag, description, confirm."
+        }
+      }
+    },
+    {
+      "name": "update_dnsmasq_range",
+      "description": "Change a dnsmasq DHCP range. Fields left out stay as they are. Shows the change first; confirm=true applies it.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "range": {
+            "type": "string",
+            "description": "Range uuid or its start address"
+          },
+          "interface": {
+            "type": "string",
+            "description": "Interface, by id (opt3) or description; empty for any"
+          },
+          "start": {
+            "type": "string",
+            "description": "First address; for IPv6 with constructor6 a partial one such as ::1000"
+          },
+          "end": {
+            "type": "string",
+            "description": "Last address"
+          },
+          "subnetMask": {
+            "type": "string",
+            "description": "IPv4 subnet mask, only for a network the firewall has no address in (25.7 and later)"
+          },
+          "constructor6": {
+            "type": "string",
+            "description": "IPv6: interface whose prefix completes a partial start and end address"
+          },
+          "prefixLength": {
+            "type": "number",
+            "description": "IPv6 prefix length"
+          },
+          "staticOnly": {
+            "type": "boolean",
+            "description": "Only answer clients with a reservation"
+          },
+          "leaseTime": {
+            "type": "number",
+            "description": "Lease time in seconds"
+          },
+          "domain": {
+            "type": "string",
+            "description": "Domain handed to clients of this range"
+          },
+          "raModes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "ra-only",
+                "slaac",
+                "ra-names",
+                "ra-stateless",
+                "ra-advrouter",
+                "off-link"
+              ]
+            },
+            "description": "IPv6 router advertisement modes"
+          },
+          "tag": {
+            "type": "string",
+            "description": "Tag to set for clients of this range; see list_dnsmasq_tags"
+          },
+          "description": {
+            "type": "string",
+            "description": "Description"
+          },
+          "confirm": {
+            "type": "boolean",
+            "description": "Save and apply. Without it the call only shows the change, before and after",
+            "default": false
+          }
+        },
+        "required": [
+          "range"
+        ]
+      },
+      "writes": "firewall",
+      "requires": {
+        "minVersion": "25.1.6"
+      },
+      "hidden": [
+        "readOnly"
+      ],
+      "calls": {
+        "unconfigured": {
+          "error": "MCP error -32602: MCP error -32602: update_dnsmasq_range was not run: range is required. It takes: range, interface, start, end, subnetMask, constructor6, prefixLength, staticOnly, leaseTime, domain, raModes, tag, description, confirm."
+        },
+        "readOnly": {
+          "error": "MCP error -32600: MCP error -32600: Tool 'update_dnsmasq_range' is unavailable: server is running in read-only mode (OPNSENSE_READ_ONLY=true)."
+        },
+        "dryRun": {
+          "error": "MCP error -32602: MCP error -32602: update_dnsmasq_range was not run: range is required. It takes: range, interface, start, end, subnetMask, constructor6, prefixLength, staticOnly, leaseTime, domain, raModes, tag, description, confirm."
+        }
+      }
+    },
+    {
+      "name": "delete_dnsmasq_range",
+      "description": "Delete a dnsmasq DHCP range. Shows it first; confirm=true deletes it.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "range": {
+            "type": "string",
+            "description": "Range uuid or its start address"
+          },
+          "confirm": {
+            "type": "boolean",
+            "description": "Save and apply. Without it the call only shows the change, before and after",
+            "default": false
+          }
+        },
+        "required": [
+          "range"
+        ]
+      },
+      "writes": "firewall",
+      "requires": {
+        "minVersion": "25.1.6"
+      },
+      "hidden": [
+        "readOnly"
+      ],
+      "calls": {
+        "unconfigured": {
+          "error": "MCP error -32602: MCP error -32602: delete_dnsmasq_range was not run: range is required. It takes: range, confirm."
+        },
+        "readOnly": {
+          "error": "MCP error -32600: MCP error -32600: Tool 'delete_dnsmasq_range' is unavailable: server is running in read-only mode (OPNSENSE_READ_ONLY=true)."
+        },
+        "dryRun": {
+          "error": "MCP error -32602: MCP error -32602: delete_dnsmasq_range was not run: range is required. It takes: range, confirm."
+        }
+      }
+    },
+    {
+      "name": "list_dnsmasq_options",
+      "description": "List the DHCP options dnsmasq sends (DNS servers, routers, vendor options), with their interface and tags",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "search": {
+            "type": "string",
+            "description": "Only entries with all these words, in any field"
+          }
+        }
+      },
+      "writes": "none",
+      "requires": {
+        "minVersion": "25.1.6"
+      },
+      "hidden": [],
+      "calls": {
+        "unconfigured": {
+          "error": "MCP error -32603: MCP error -32603: OPNsense client not initialized. Use configure tool first."
+        },
+        "readOnly": {
+          "error": "MCP error -32603: MCP error -32603: OPNsense client not initialized. Use configure tool first."
+        },
+        "dryRun": {
+          "error": "MCP error -32603: MCP error -32603: list_dnsmasq_options failed: unexpected answer from /dnsmasq/settings/search_option"
+        }
+      }
+    },
+    {
+      "name": "list_dnsmasq_tags",
+      "description": "List the tags dnsmasq DHCP uses to pick ranges and options",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "writes": "none",
+      "requires": {
+        "minVersion": "25.1.6"
+      },
+      "hidden": [],
+      "calls": {
+        "unconfigured": {
+          "error": "MCP error -32603: MCP error -32603: OPNsense client not initialized. Use configure tool first."
+        },
+        "readOnly": {
+          "error": "MCP error -32603: MCP error -32603: OPNsense client not initialized. Use configure tool first."
+        },
+        "dryRun": {
+          "error": "MCP error -32603: MCP error -32603: list_dnsmasq_tags failed: unexpected answer from /dnsmasq/settings/search_tag"
+        }
+      }
+    }
+  ],
+  "resources": []
+}
