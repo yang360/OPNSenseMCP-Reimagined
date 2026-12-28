@@ -6,6 +6,14 @@
 import { ErrorCode, McpError } from '@modelcontextprotocol/sdk/types.js';
 import { defineFeature } from './define.js';
 
+/** What came of a batch. A command that returns non-zero did run: grep returns 1 when it finds nothing. */
+function batchSummary(results: ReadonlyArray<{ success: boolean; exitCode: number }>, asked: number): string {
+  const failed = results.filter(r => !r.success).length;
+  const skipped = asked - results.length;
+  return (failed ? `${failed} of ${asked} commands returned non-zero or did not run` : `All ${asked} commands returned 0`) +
+    `${skipped ? `; stopped there, so ${skipped} ${skipped > 1 ? 'were' : 'was'} not tried` : ''}:`;
+}
+
 export default defineFeature({
   name: 'ssh',
   title: 'Shell over SSH (needs SSH credentials)',
@@ -376,7 +384,7 @@ export default defineFeature({
           const commands = args.commands as string[];
           const output = result.results.map((r, i) => 
             `Command ${i + 1}: ${commands[i]}\n` +
-            `Status: ${r.success ? '✅ Success' : '❌ Failed'}\n` +
+            `Status: ${r.success ? '✅ Returned 0' : '⚠️ Returned non-zero or did not run'}\n` +
             `Exit Code: ${r.exitCode}\n` +
             `${r.stdout ? `Output:\n${r.stdout}\n` : ''}` +
             `${r.stderr ? `Error:\n${r.stderr}\n` : ''}`
@@ -385,7 +393,7 @@ export default defineFeature({
           return {
             content: [{
               type: 'text',
-              text: `Batch Execution ${result.success ? 'Completed' : 'Failed'}:\n\n${output}`
+              text: `${batchSummary(result.results, commands.length)}\n\n${output}`
             }]
           };
         } catch (error: any) {

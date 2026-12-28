@@ -14,6 +14,9 @@
 // So a block on a group (300000) beats a pass on a member interface
 // (400000) whatever their sequence numbers.
 import { OPNSenseAPIClient } from '../../api/client.js';
+import { customInterfaceNames } from '../../utils/interface-mapper.js';
+import { InterfaceGroupResource } from './interface-group.js';
+import { choose } from './rule.js';
 
 export type RuleTier = 'automatic' | 'floating' | 'group' | 'interface' | 'not applied' | 'other';
 
@@ -47,6 +50,22 @@ export function tierOf(sortOrder: string): RuleTier {
   return 'other';
 }
 
+/** Identifiers of single interfaces; anything else a rule can be on is a group. */
+const INTERFACE_ID = /^(wan|lan|opt\d+|lo0)$/;
+/** Groups OPNsense fills by itself, by the start of the device name; it does not list their members. */
+const BUILT_IN_GROUPS: Record<string, RegExp> = { wireguard: /^wg\d/, openvpn: /^ovpn/ };
+
+/** What decides whether a rule applies to an interface. */
+interface AppliesTo {
+  /** The interface and the groups it is in, by identifier. */
+  names: Set<string>;
+  /** The identifier of an interface or group, from its identifier or description. */
+  identify: (name: string) => string;
+  /** Whether it could not be read if the interface is in this group. */
+  unsure: (name: string) => boolean;
+  note: string;
+}
+
 const neg = (not: unknown, v: unknown) => `${String(not) === '1' ? '!' : ''}${v ?? ''}`;
 
 export class RuleOrderResource {
@@ -78,6 +97,37 @@ export class RuleOrderResource {
     return out;
   }
 
+  /** The interface called `name`, by identifier or description, with its groups. An error when there is none. */
+  private async appliesTo(name: string): Promise<AppliesTo> {
+    const options: Record<string, { value?: unknown }> = (await this.client.get('/firewall/filter/getRule'))?.rule?.interface ?? {};
+    const custom = customInterfaceNames();
+    const id = choose('interface', custom[name] ?? custom[name.toLowerCase()] ?? name.trim(), options);
+    const byName = new Map(Object.entries(options).map(([k, o]) => [String(o?.value ?? k).toLowerCase(), k]));
+    // An API user for the rules alone may read neither groups nor devices: then `unsure` keeps the rules in question.
+    const groups = await new InterfaceGroupResource(this.client).list().catch(() => null);
+    const names = new Set([id, ...(groups ?? []).filter(g => g.members.some(m => m.id === id)).map(g => g.name)]);
+    const unknown = new Set<string>();
+    if (INTERFACE_ID.test(id)) {
+      let device: string | undefined;
+      try {
+        const rows = (await this.client.search<any>('/interfaces/overview/interfacesInfo', { current: 1, rowCount: -1 }))?.rows ?? [];
+        device = rows.find((r: any) => r.identifier === id)?.device;
+      } catch { /* device stays unknown */ }
+      for (const [group, devices] of Object.entries(BUILT_IN_GROUPS)) {
+        if (device === undefined) unknown.add(group);
+        else if (devices.test(device)) names.add(group);
+      }
+    }
+    const about = [...names].slice(1);
+    return {
+      names,
+      unsure: n => unknown.has(n) || (!groups && !INTERFACE_ID.test(n)),
+      identify: n => Object.hasOwn(options, n) ? n : byName.get(n.toLowerCase()) ?? n,
+      note: `Only rules that apply to ${id}${options[id]?.value && options[id].value !== id ? ` (${options[id].value})` : ''}` +
+        `${about.length ? `, which is in the interface group${about.length > 1 ? 's' : ''} ${about.join(', ')}` : ''}. `,
+    };
+  }
+
   async list(opts: { interface?: string; unusedOnly?: boolean; includeAutomatic?: boolean } = {}): Promise<{
     rules: OrderedRule[]; note: string;
   }> {
@@ -90,7 +140,20 @@ export class RuleOrderResource {
     rows.sort((a, b) =>
       String(a.sort_order ?? '').localeCompare(String(b.sort_order ?? ''), 'en', { numeric: true }));
 
-    let rules: OrderedRule[] = rows.map((r: any, i: number) => {
+    const to = opts.interface ? await this.appliesTo(opts.interface) : null;
+    let kept = 0;
+    const applies = (r: any): boolean => {
+      if (!to) return true;
+      const on = String(r.interface || r['%interface'] || '').split(',').map(n => to.identify(n.trim())).filter(Boolean);
+      if (!on.length) return true;   // floating, on every interface
+      const hit = on.some(n => to.names.has(n));
+      if (String(r.interfacenot ?? '') === '1') return !hit;   // on every interface but these
+      if (hit || !on.some(to.unsure)) return hit;
+      kept++;
+      return true;
+    };
+    // The position is the rule's place among all rules, so number them before leaving any out.
+    let rules: OrderedRule[] = rows.map((r: any, i: number) => ({ r, i })).filter(({ r }) => applies(r)).map(({ r, i }) => {
       const st = stats[r.uuid];
       return {
         position: i + 1,
@@ -112,17 +175,13 @@ export class RuleOrderResource {
     });
 
     if (!opts.includeAutomatic) rules = rules.filter(r => r.tier !== 'automatic');
-    if (opts.interface) {
-      const want = opts.interface.toLowerCase();
-      // A rule on no interface (floating) or on a group can still apply here; keep those.
-      rules = rules.filter(r => !r.interface || r.tier !== 'interface' ||
-        r.interface.toLowerCase().split(',').map(s => s.trim()).includes(want));
-    }
     if (opts.unusedOnly) rules = rules.filter(r => r.enabled && r.packets === 0);
 
     return {
       rules,
-      note: 'Rules are in evaluation order: the tier (automatic, floating, group, interface) outranks the sequence ' +
+      note: (to?.note ?? '') +
+        (kept ? `${kept} rule(s) on an interface group are included although it is not known whether the interface is in it: that needs the privileges "Firewall: Groups" and "Status: Interfaces". ` : '') +
+        'Rules are in evaluation order: the tier (automatic, floating, group, interface) outranks the sequence ' +
         'number. Packet counters count since the ruleset was last loaded, so a 0 after a recent reload ' +
         'or reboot does not prove a rule is unused.',
     };
