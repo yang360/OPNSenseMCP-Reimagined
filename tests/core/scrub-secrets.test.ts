@@ -3,7 +3,7 @@
 
 // No secrets in what a tool returns or a macro records (#238).
 import { describe, it, expect } from '@jest/globals';
-import { REDACTED, isSecretField, scrubSecrets, scrubSecretsInText } from '../../src/utils/scrub-secrets.js';
+import { REDACTED, holdsPlaceholder, isSecretField, scrubSecrets, scrubSecretsInText, scrubUrls } from '../../src/utils/scrub-secrets.js';
 
 describe('scrubSecrets', () => {
   it('replaces the values of secret fields, at any depth', () => {
@@ -65,4 +65,50 @@ describe('secret field names (review of 1.4.2)', () => {
     expect(isSecretField(n)).toBe(true));
   it.each(['pubkey', 'keyid', 'key_type', 'bypass', 'passthrough', 'tokenUrl', 'hostname', 'description', 'seedling', 'pass'])('%s is not', n =>
     expect(isSecretField(n)).toBe(false));
+});
+
+describe('secrets inside URLs', () => {
+  const GEOIP = 'https://download.example.com/geoip?edition_id=Country-CSV&license_key=k3yV4lue&suffix=zip';
+  it.each([
+    [GEOIP, `https://download.example.com/geoip?edition_id=Country-CSV&license_key=${REDACTED}&suffix=zip`],
+    [GEOIP.replaceAll('&', '&amp;'), `https://download.example.com/geoip?edition_id=Country-CSV&amp;license_key=${REDACTED}&amp;suffix=zip`],
+    [GEOIP.replaceAll('&', '\\u0026'), `https://download.example.com/geoip?edition_id=Country-CSV\\u0026license_key=${REDACTED}\\u0026suffix=zip`],
+    ['https://lists.example.net/a?key=abc', `https://lists.example.net/a?key=${REDACTED}`],
+    ['https://lists.example.net/a?accessToken=a=b%3D#top', `https://lists.example.net/a?accessToken=${REDACTED}#top`],
+    ['https://lists.example.net/a#access_token=abc&type=x', `https://lists.example.net/a#access_token=${REDACTED}&type=x`],
+    ['https://u:p%40ss@lists.example.net/a', `https://u:${REDACTED}@lists.example.net/a`],
+    ['two: https://a.example/?sig=1 and https://b.example/?apikey=2.', `two: https://a.example/?sig=${REDACTED} and https://b.example/?apikey=${REDACTED}`],
+  ])('%s', (text, scrubbed) => expect(scrubUrls(text)).toBe(scrubbed));
+
+  it.each(['https://a.example/list?keyboard=us&monkey=1&page=2', 'https://a.example:8443/x@y?q=1', 'https://[2001:db8::1]:443/a', 'https://user@a.example/', 'license_key=abc without a URL', 'https://a.example/?token='])('leaves %s alone', text =>
+    expect(scrubUrls(text)).toBe(text));
+
+  it('are blanked in a config diff, in JSON and in plain text', () => {
+    const line = `<url>${GEOIP.replaceAll('&', '&amp;')}</url>`;
+    for (const text of [JSON.stringify({ lines: [` ${line}`] }), `Output:\n${line}`, `Alias: {"content":["${GEOIP}"]}`]) {
+      const out = scrubSecretsInText(text);
+      expect(out).not.toContain('k3yV4lue');
+      expect(out).toContain('edition_id=Country-CSV');
+    }
+  });
+
+  it('are not recorded in a macro, and a macro that needs one is not replayed', async () => {
+    const { redactSecrets, containsRedacted } = await import('../../src/macro/redact.js');
+    const recorded = redactSecrets({ geoip: { url: GEOIP } });
+    expect(JSON.stringify(recorded)).not.toContain('k3yV4lue');
+    expect(containsRedacted(recorded)).toBe(true);
+    expect(containsRedacted({ geoip: { url: 'https://a.example/' } })).toBe(false);
+  });
+
+  it('cannot be written back as a placeholder', async () => {
+    const { featureHarness } = await import('../helpers/feature-harness.js');
+    const { default: aliases } = await import('../../src/features/firewall-aliases.js');
+    expect(holdsPlaceholder({ a: ['x', 'https://a.example/?key=[REDACTED]'] })).toBe(true);
+    expect(holdsPlaceholder({ a: ['x'], b: null, c: 1 })).toBe(false);
+    for (const confirm of [false, true]) {
+      const h = featureHarness(aliases);
+      expect(await h.text('update_firewall_alias', { alias: 'feeds', content: [scrubUrls(GEOIP)], confirm })).toMatch(/was not run: an argument contains "\[redacted\]"/);
+      expect(h.requests).toEqual([]);
+    }
+  });
 });

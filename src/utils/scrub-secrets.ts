@@ -8,9 +8,10 @@
  * table aliases, Monit and HAProxy, the Kea DDNS secret). This server never
  * passes them on: not to the model, not to a log, not to a saved macro.
  *
- * Matched on the field name only, so a field that merely mentions a key
- * (pubkey, keyid, key_type) stays. An empty value stays empty, so "is a
- * password set" can still be read.
+ * Matched on the field name, so a field that merely mentions a key
+ * (pubkey, keyid, key_type) stays, and inside URLs on the parameter name: a
+ * GeoIP or URL table alias carries its download key there. An empty value
+ * stays empty, so "is a password set" can still be read.
  */
 export const SECRET_FIELD = /(^|[_-])(priv(ate)?[_-]?key|prv|psk|pre[_-]?shared[_-]?key|presharedkey|pass(word|wd|phrase)?|secret|api[_-]?key|apikey|api[_-]?secret|token|tsig[_-]?key|auth[_-]?pass|community|bindpw|seed)$/i;
 
@@ -23,8 +24,30 @@ export function isSecretField(name: string): boolean {
 
 export const REDACTED = '[redacted]';
 
-/** A copy of a value with every secret field's value replaced. */
+const URL_TEXT = /[a-z][a-z0-9+.-]*:\/\/[^\s"'<>]+/gi;
+/** What starts a parameter: ?, & (also as written in XML and JSON) or #. */
+const URL_PARAM = /([?&#]|&amp;|\\u0026)([\w.~%-]{1,64})=((?:(?!&|#|\\u0026).)+)/gi;
+/** Parameter names that hold a secret in a URL, besides those of secret fields. */
+const SECRET_PARAM = /(^|[_-])(key|licen[cs]e|sig|signature|auth|credential|sas)$/i;
+
+/** Text with the passwords, keys and tokens inside its URLs replaced. */
+export function scrubUrls(text: string, by = REDACTED): string {
+  if (!text.includes('://')) return text;
+  return text.replace(URL_TEXT, url => url
+    .replace(/^([^:]+:\/\/[^/?#:@]*:)[^/?#@]+@/, `$1${by}@`)
+    .replace(URL_PARAM, (all, start: string, name: string) =>
+      isSecretField(name) || SECRET_PARAM.test(name.replace(/([a-z0-9])([A-Z])/g, '$1_$2')) ? `${start}${name}=${by}` : all));
+}
+
+/** Whether a value holds a placeholder this server put in place of a secret: writing it back would destroy the secret. */
+export function holdsPlaceholder(value: unknown): boolean {
+  if (typeof value === 'string') return value.toLowerCase().includes(REDACTED);
+  return value !== null && typeof value === 'object' && Object.values(value).some(holdsPlaceholder);
+}
+
+/** A copy of a value with every secret field's value replaced, and the secrets inside URLs. */
 export function scrubSecrets<T>(value: T): T {
+  if (typeof value === 'string') return scrubUrls(value) as T;
   if (Array.isArray(value)) return value.map(scrubSecrets) as T;
   if (value === null || typeof value !== 'object') return value;
   return Object.fromEntries(Object.entries(value as Record<string, unknown>).map(([k, v]) => [
@@ -47,6 +70,6 @@ export function scrubSecretsInText(text: string): string {
       return pretty ? JSON.stringify(scrubbed, null, 2) : JSON.stringify(scrubbed);
     } catch { /* not JSON as a whole: fall through */ }
   }
-  return text.replace(/"([^"\\]{1,64})"(\s*:\s*)"((?:[^"\\]|\\.)+)"/g, (all, key: string, colon: string) =>
+  return scrubUrls(text).replace(/"([^"\\]{1,64})"(\s*:\s*)"((?:[^"\\]|\\.)+)"/g, (all, key: string, colon: string) =>
     isSecretField(key) ? `"${key}"${colon}"${REDACTED}"` : all);
 }

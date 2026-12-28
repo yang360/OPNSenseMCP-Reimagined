@@ -6,6 +6,7 @@
  * shown to the model (opnsense://macros), so they must not keep passwords,
  * private keys, pre-shared keys or tokens.
  */
+import { scrubUrls } from '../utils/scrub-secrets.js';
 
 /** Stored in place of a secret value. */
 export const REDACTED = '[REDACTED]';
@@ -26,8 +27,9 @@ export function isSecretField(name: string): boolean {
   return SECRET_FIELD.test(name);
 }
 
-/** Deep copy of `value` with every secret field's value replaced by {@link REDACTED}. */
+/** Deep copy of `value` with every secret field's value, and the secrets inside URLs, replaced by {@link REDACTED}. */
 export function redactSecrets<T>(value: T): T {
+  if (typeof value === 'string') return scrubUrls(value, REDACTED) as T;
   if (Array.isArray(value)) return value.map(v => redactSecrets(v)) as unknown as T;
   if (value && typeof value === 'object') {
     const out: Record<string, any> = {};
@@ -42,7 +44,7 @@ export function redactSecrets<T>(value: T): T {
 
 /** True if `value` still holds a redacted placeholder somewhere. */
 export function containsRedacted(value: unknown): boolean {
-  if (value === REDACTED) return true;
+  if (typeof value === 'string') return value.includes(REDACTED);
   if (Array.isArray(value)) return value.some(containsRedacted);
   if (value && typeof value === 'object') return Object.values(value).some(containsRedacted);
   return false;

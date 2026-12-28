@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Carl Johnson
 
-import { scrubSecretsInText } from '../utils/scrub-secrets.js';
+import { holdsPlaceholder, scrubSecretsInText } from '../utils/scrub-secrets.js';
 import { readOnlyTool } from '../api/client.js';
 import { CONFIRM, PREVIEW_NEXT, previewScope, type PlannedRequest } from '../utils/preview.js';
 import { ErrorCode, McpError, type CallToolResult, type Tool } from '@modelcontextprotocol/sdk/types.js';
@@ -104,6 +104,10 @@ function checkedCall(tool: FeatureTool<unknown>, input: unknown): { args: Record
   const problems = unknown.length && refuseUnknown ? [...errors, unknownText] : errors;
   if (problems.length) {
     throw new McpError(ErrorCode.InvalidParams, `${tool.name} was not run: ${problems.join('; ')}. ${takes}`);
+  }
+  if (tool.writes === 'firewall' && holdsPlaceholder(args)) {
+    throw new McpError(ErrorCode.InvalidParams, `${tool.name} was not run: an argument contains "[redacted]", which stands for a secret this server left out of an answer. ` +
+      'Writing it would replace the real one. Leave that argument out, or give the full value.');
   }
   return { args, warning: unknown.length ? `Warning: ${tool.name} ignored the ${unknownText}. ${takes}` : null };
 }

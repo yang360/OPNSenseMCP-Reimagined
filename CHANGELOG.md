@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - `list_firewall_rule_order` with `interface` left out the interface's own rules when it was given by identifier (`opt1`), and included every floating and group rule. It now takes an identifier or description, returns the rules that apply to that interface (its own, floating ones that include it, those of its groups, WireGuard and OpenVPN included), and refuses an unknown name. `position` is the place among all rules, also in a filtered list.
+- Answers and recorded macros no longer show a secret inside a URL: a key or token parameter (`license_key` in the GeoIP download URL) or a password before the host. `diff_backups`, `get_firewall_alias` and others showed them, as only secret fields were blanked. A tool that changes the firewall refuses an argument that contains `[redacted]`, so a blanked value is never written back.
 - A request field named `constructor`, which a dnsmasq range has, was dropped before it was sent: axios removes such keys from objects.
 
 ## [1.4.2] - 2026-12-22
